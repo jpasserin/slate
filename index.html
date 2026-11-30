@@ -342,9 +342,9 @@
 </div>
 <nav id="nav"></nav>
 
-<script src="backend.js?v=23"></script>
+<script src="backend.js?v=24"></script>
 <script>
-const APP_VERSION="23";
+const APP_VERSION="24";
 const BK = window.SlateBackend;
 
 /* ------------------------------------------------------------------ store --
@@ -357,7 +357,7 @@ const store = Object.assign({ backend:{ url:'', token:'' }, backendVersion:null,
 const migrateKey = (k) => /^[TBCLG]:/.test(k) ? k : 'T:'+k;
 store.dirty = (store.dirty||[]).map(migrateKey);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode */ } };
-const careState = () => ({ view:null, tab:'rem', chart:null, edit:null, guide:null, rec:null, order:false, shown:{}, qr:false, delArm:null });
+const careState = () => ({ view:null, tab:'rem', upIn:'', chart:null, edit:null, guide:null, rec:null, order:false, shown:{}, qr:false, delArm:null });
 const state = { care:careState(), tab:'week', lastTab:'week', view:null, edit:null, about:null, bmEdit:null, sync:null, fopen:false, fpick:null, statPick:false, listY:0 };
 
 /* ------------------------------------------------------------- the model --
@@ -1511,7 +1511,10 @@ function screenCareItem(){
   const C = state.care, c = careById(C.view), defs = readDefs(c.readings), logs = logsOf(c.id), rem = remindersOf(c), task = careTask(c);
   const alert = careAlert(c), sec = kvLines(c.secrets), det = kvLines(c.details), gs = guidesOf(c.id), w = wifiOf(c);
   /* the tabs: Reminders and Data always; Info and Guide when there is something in them */
-  const tabs = [['rem', 'Reminders'], ['data', 'Data']].concat(det.length || sec.length || w ? [['info', 'Info']] : [], gs.length ? [['guide', 'Guide']] : []);
+  /* Data when the item has readings (or a log); Updates always - they are its task's */
+  const ups = task ? task.updates : [];
+  const tabs = [['rem', 'Reminders']].concat(defs.length || logs.length ? [['data', 'Data']] : [], [['updates', 'Updates']],
+    det.length || sec.length || w ? [['info', 'Info']] : [], gs.length ? [['guide', 'Guide']] : []);
   if (!tabs.some(([k])=>k===C.tab)) C.tab = 'rem';
   const late = rem.filter((x)=>x.st.due && x.st.due < TODAY()).length, outN = defs.filter((d)=>{ const s = series(c.id, d); return s.length && inRange(d, s[s.length-1].v)===false; }).length;
   const badge = { rem:late, data:outN };
@@ -1522,6 +1525,12 @@ function screenCareItem(){
       st.repeat ? `<span class="rept">↻ ${esc(repeatText(st.repeat))}${st.last ? ' · last ' + esc(dLabel(st.last)) : ''}</span>` : ''}</span>${st.due ? `<span class="when ${dueClass(st.due)}">${esc(dLabel(st.due))}</span>` : ''}</div>`).join('')
       || `<div class="empty">${task ? 'Nothing to do.' : 'No reminders yet.'}</div>`}`;
   if (C.tab==='data') body = screenCareData(c, defs, logs);
+  if (C.tab==='updates') body = `
+    <div class="addupd"><textarea id="cuUpIn" placeholder="What was done, what was seen…">${esc(C.upIn)}</textarea><button class="btn primary" data-cupadd="1">Add</button></div>
+    ${ups.map((u, i)=>`
+    <div class="li upd2"><span class="when">${esc(u.date ? dLabel(u.date) : '')}</span><textarea id="cuUp${i}">${esc(u.text)}</textarea>${xBtn('cupx', i, C.delArm==='up'+i)}</div>`).join('')
+      || '<div class="empty">No update yet.</div>'}
+    ${task ? `<div class="hint" style="margin-top:6px">Kept on the task “${esc(task.name)}”, in its Updates too.</div>` : ''}`;
   if (C.tab==='info') body = `
     ${det.length ? `<div class="sec">Details</div>${det.map(({ k, v })=>`<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : ''}
     ${sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i)=>`<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${
@@ -1679,11 +1688,20 @@ function wireCare(){
   on('cck', (v)=>{ const k = v.lastIndexOf('|'), t = store.tasks.find((x)=>x.id===v.slice(0, k)), st = t && t.steps[+v.slice(k+1)];
     if (!st) return; tickStep(st); t.updated = NOW(); commit('T:'+t.id); });
   on('ctask', (id)=>openEditor(id));
-  on('cremind', ()=>{ const c = careById(C.view); if (!c) return;
-    const t = Object.assign(blank('In progress'), { id:uid(), name:c.name, created:NOW(), updated:NOW(), tags:['Care'] });
+  const makeTask = (c) => { const t = Object.assign(blank('In progress'), { id:uid(), name:c.name, created:NOW(), updated:NOW(), tags:['Care'] });
     store.tasks.push(t); markDirty('T:'+t.id);
-    c.task = t.id; c.updated = NOW(); commit('C:'+c.id, true);
-    openEditor(t.id); });
+    c.task = t.id; c.updated = NOW(); commit('C:'+c.id, true); return t; };
+  on('cremind', ()=>{ const c = careById(C.view); if (!c) return; openEditor(makeTask(c).id); });
+  /* updates: a new one dated today goes on top of its task's; the older ones edited in place */
+  const ci = careById(C.view), ct = ci && careTask(ci);
+  const cu = document.getElementById('cuUpIn'); if (cu) cu.oninput = () => { C.upIn = cu.value; };
+  on('cupadd', ()=>{ const c = careById(C.view); if (!c || !String(C.upIn||'').trim()) return;
+    const t = careTask(c) || makeTask(c);
+    if (!addUpdate(t, C.upIn)) return; C.upIn = ''; t.updated = NOW(); commit('T:'+t.id); });
+  if (ct) ct.updates.forEach((u, i)=>{ const el = document.getElementById('cuUp'+i); if (!el) return;
+    el.oninput = () => { u.text = el.value; ct.updated = NOW(); if (C.delArm) { C.delArm = null; commit('T:'+ct.id); } else commit('T:'+ct.id, true); }; });
+  on('cupx', (i)=>{ if (!ct) return; if (C.delArm!=='up'+i) { C.delArm = 'up'+i; render(); return; }
+    C.delArm = null; ct.updates.splice(+i, 1); ct.updated = NOW(); commit('T:'+ct.id); });
   on('crec', ()=>{ C.rec = { fresh:true, date:TODAY(), vals:{}, note:'' }; render(); C.rec.fresh = false; });
   on('crclose', ()=>{ C.rec = null; render(); });
   on('crsave', ()=>{ const c = careById(C.view), r = C.rec; if (!c || !r) return;
@@ -1870,6 +1888,10 @@ function render(){
   const body = state.tab==='settings' ? screenSettings() : state.edit ? screenEdit() : state.tab==='care' ? screenCare() : screenTasks();
   paint(tabs, `<div class="tab">${state.about?aboutSheet():''}${state.bmEdit?bmSheet():''}${state.tab==='care' && state.care.rec ? recSheet() : ''}${body}</div>`);
   if (state.tab==='care') afterCare();
+  /* an update's box is as tall as its text, as it is typed too */
+  if (typeof tabs.querySelectorAll === 'function') tabs.querySelectorAll('.upd2 textarea').forEach((ta)=>{
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
+    fit(); if (!ta._fit) { ta._fit = true; ta.addEventListener('input', fit); } });
   wire();
   if (moved && typeof scrollTo==='function') scrollTo({ top: listWhere(w) ? ((state.listY||{})[w]||0) : 0 });
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(()=>{ tabs.style.minHeight=''; });
