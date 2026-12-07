@@ -20,7 +20,7 @@
      rule   a repeat rule, written in words ("every month on the 1st")
      json   an object, as JSON text */
 (function (S) {
-const STATUS_PC = ['To Do', 'Waiting', 'Completed', 'Archived'];          /* projects, care items, requests */
+const STATUS_PC = ['To Do', 'In Progress', 'Waiting', 'Completed', 'Archived'];          /* projects, care items, requests */
 const OWNERS = ['project', 'care', 'request'];
 const STATUS_TASK = ['Backlog', 'Todo', 'In progress', 'Blocked', 'Waiting', 'Done'];   /* checklists */
 const TAGS = ['Before', 'Render', 'Final', 'Plan', 'Receipt', 'Photo'];      /* pictures */
@@ -91,7 +91,7 @@ const OWNER_KEY = { project:'P', care:'C', request:'Q' };
 const splitParent = (p) => { const i = String(p || '').indexOf(':'); return i < 0 ? { kind:'', id:'' } : { kind:p.slice(0, i), id:p.slice(i + 1) }; };
 
 /* Status of a checklist made from a project's or care item's, and back. */
-const pcStatus = (taskStatus) => ({ Done:'Completed', Waiting:'Waiting' })[taskStatus] || 'To Do';
+const pcStatus = (taskStatus) => ({ Done:'Completed', Waiting:'Waiting', 'In progress':'In Progress', Blocked:'In Progress' })[taskStatus] || 'To Do';
 
 Object.assign(S, { OWNERS, OWNER_KEY, STATUS_PC, STATUS_TASK, TAGS, TABLES, BY_KEY, BY_STORE, toCell, fromCell, headers, toRow, fromObj, fromRow, blank, sameRec,
   parentOf, splitParent, pcStatus });

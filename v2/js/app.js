@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 4;
+S.APP_VERSION = 5;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -41,7 +41,7 @@ const ICONS = {
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 const BAR = [['today', 'Today'], ['requests', 'Requests'], ['projects', 'Projects'], ['care', 'Care']];
-const STATUS_COLOR = { 'To Do':'#8a92a6', 'Waiting':'#fbbf24', 'Completed':'#4ade80', 'Archived':'#4b5263' };
+const STATUS_COLOR = { 'To Do':'#8a92a6', 'In Progress':'#3b82f6', 'Waiting':'#fbbf24', 'Completed':'#4ade80', 'Archived':'#4b5263' };
 const sdot = (s) => `<span class="sdot" style="background:${STATUS_COLOR[s]||'#8a92a6'}"></span>`;
 const capOf = (name) => `<span class="cap"><span class="dot" style="background:${S.colorOf(name)}"></span>${esc(name)}</span>`;
 const dayName = (d) => { const td = S.TODAY(), tm = S.ymd(new Date(Date.now() + 864e5)); return d === td ? 'Today' : d === tm ? 'Tomorrow' : S.WD[S.dOf(d).getDay()] + ' ' + S.dLabel(d); };
@@ -175,7 +175,8 @@ function screenPage(){
 }
 /* Summary: status, tags, people; the description; the checklist's progress
    and its next step; the budget's progress; the last update. Each part opens
-   its tab. A care item's details and secrets are here too. */
+   its tab; a part with nothing in it is not shown. A care item's details and
+   secrets are here too. */
 function summaryHtml(P, it, par, steps, pr, ups){
   const nx = nextStep(steps), b = budget(costsOf(par)), t = P.kind === 'project' ? S.num(it.target) : null;
   const cur = it.cur || Object.keys(b)[0] || 'EUR', x = b[cur] || { total:0, paid:0, due:0 };
@@ -184,10 +185,10 @@ function summaryHtml(P, it, par, steps, pr, ups){
   const kv = S.kvLines(it.info), sec = S.kvLines(it.secrets), last = ups[0];
   const part = (k, title, inner) => `<div class="sumpart" data-sgo="${k}"><div class="sec"><span>${title}</span><span class="chev">›</span></div>${inner}</div>`;
   return `
-    ${String(it.description||'').trim() ? `<div class="desc">${esc(it.description)}</div>` : `<div class="empty">No description: ✏️ to add one.</div>`}
-    ${part('check', 'Checklist', pr.n ? `<div class="ibar">${S.progressBar(pr)}<span class="pn">${pr.d}/${pr.n}</span></div>` + (nx ? `<div class="next"><span class="muted">Next:</span> ${esc(nx.text || '(no text)')}${nx.due ? ` <span class="when ${S.dueClass(nx.due)}">${esc(S.dLabel(nx.due))}</span>` : ''}</div>` : '<div class="next muted">All done.</div>') : '<div class="empty">No step yet.</div>')}
-    ${part('budget', 'Budget', x.total || t != null ? `<div class="ibar">${S.progressBar({ pct: bpct })}<span class="pn">${bpct}%</span></div><div class="next">${esc(S.money(x.paid, cur))} paid${t != null ? ' of ' + esc(S.money(t, cur)) : ' of ' + esc(S.money(x.total, cur))}${x.due ? ' · ' + esc(S.money(x.due, cur)) + ' to pay' : ''}</div>` : '<div class="empty">No cost yet.</div>')}
-    ${part('updates', 'Last update', last ? `<div class="next"><span class="when">${esc(S.dLabel(last.date))}</span> ${esc(last.text.length > 220 ? last.text.slice(0, 220) + '…' : last.text)}</div>` : '<div class="empty">No update yet.</div>')}
+    ${String(it.description||'').trim() ? `<div class="desc">${esc(it.description)}</div>` : ''}
+    ${pr.n ? part('check', 'Checklist', `<div class="ibar">${S.progressBar(pr)}<span class="pn">${pr.d}/${pr.n}</span></div>` + (nx ? `<div class="next"><span class="muted">Next:</span> ${esc(nx.text || '(no text)')}${nx.due ? ` <span class="when ${S.dueClass(nx.due)}">${esc(S.dLabel(nx.due))}</span>` : ''}</div>` : '<div class="next muted">All done.</div>')) : ''}
+    ${x.total || t != null ? part('budget', 'Budget', `<div class="ibar">${S.progressBar({ pct: bpct })}<span class="pn">${bpct}%</span></div><div class="next">${esc(S.money(x.paid, cur))} paid${t != null ? ' of ' + esc(S.money(t, cur)) : ' of ' + esc(S.money(x.total, cur))}${x.due ? ' · ' + esc(S.money(x.due, cur)) + ' to pay' : ''}</div>`) : ''}
+    ${last ? part('updates', 'Last update', `<div class="next"><span class="when">${esc(S.dLabel(last.date))}</span> ${esc(last.text.length > 220 ? last.text.slice(0, 220) + '…' : last.text)}</div>`) : ''}
     ${P.kind === 'care' ? (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
       + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '') : ''}`;
 }

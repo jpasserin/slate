@@ -137,7 +137,7 @@ function addStep(list, P){ const v = String(P.pending.stIn||'').trim(); if (!v) 
    Cost lines with a paid box; under them Total, Paid, To pay - and, with a
    target (projects), what is Left of it. */
 function budgetHtml(parent, P, target, tcur){
-  const ks = S.costsOf(parent).sort(byOrder), b = S.budget(ks), cur = ks.length ? ks[ks.length-1].cur || 'EUR' : tcur || 'EUR', t = S.num(target);
+  const ks = S.costsOf(parent).sort(byOrder), b = S.budget(ks), cur = newCur(ks, P, tcur), t = S.num(target);
   const cs = Object.keys(b).length ? Object.keys(b) : t != null ? [tcur || 'EUR'] : [];
   const row = (label, f, cls) => `<div class="brow ${cls}"><span>${label}</span><span>${cs.map((c) => esc(S.money(f(b[c] || { total:0, paid:0, due:0 }, c), c))).join(' · ')}</span></div>`;
   return `
@@ -145,15 +145,17 @@ function budgetHtml(parent, P, target, tcur){
     <div class="li${c.paid?' paid':''}${P.drag===c.id?' lift':''}" data-krow="${esc(c.id)}"><span class="drag l" data-kdrag="${esc(c.id)}">⠿</span><span class="ck${c.paid?' on':''}" data-kpaid="${esc(c.id)}">${c.paid?'✓':''}</span>
       <input class="t" id="kn-${esc(c.id)}" value="${esc(c.name)}" placeholder="What"><input class="a" id="ka-${esc(c.id)}" value="${esc(c.amount)}" inputmode="decimal" placeholder="0.00">
       <button class="chip on sm" data-kcur="${esc(c.id)}">${S.SYM[c.cur||'EUR']}</button>${xBtn('kx', c.id, P.delArm==='K:'+c.id)}</div>`).join('')}
-    <div class="li new"><span class="drag l" style="visibility:hidden">⠿</span><span class="ck" style="opacity:.35"></span><input class="t" id="knIn" value="${esc(P.pending.knIn||'')}" placeholder="Add a cost" enterkeyhint="next"><input class="a" id="kaIn" value="${esc(P.pending.kaIn||'')}" inputmode="decimal" placeholder="0.00" enterkeyhint="done"><span class="chip on sm cur">${S.SYM[cur]}</span><span class="x" style="visibility:hidden">×</span></div>
+    <div class="li new"><span class="drag l" style="visibility:hidden">⠿</span><span class="ck" style="opacity:.35"></span><input class="t" id="knIn" value="${esc(P.pending.knIn||'')}" placeholder="Add a cost" enterkeyhint="next"><input class="a" id="kaIn" value="${esc(P.pending.kaIn||'')}" inputmode="decimal" placeholder="0.00" enterkeyhint="done"><button class="chip on sm" data-knewcur="1" aria-label="Currency">${S.SYM[cur]}</button><span class="x" style="visibility:hidden">×</span></div>
     <div class="hint" style="margin:2px 0 0 52px">Tick what is paid.</div>
     ${cs.length ? `<div class="btot">${t != null ? `<div class="brow"><span>Budget</span><span>${esc(S.money(t, tcur || 'EUR'))}</span></div>` : ''}
       ${row('Total', (x) => x.total, '')}${row('Paid', (x) => x.paid, 'paid')}${row('To pay', (x) => x.due, 'due')}
       ${t != null ? row('Left', (x, c) => c === (tcur || 'EUR') ? S.r2(t - x.total) : 0, (b[tcur || 'EUR'] || { total:0 }).total > t ? 'over' : 'left') : ''}</div>` : ''}`;
 }
+/* the currency the empty line adds in: the one picked there, else the last line's, else the target's */
+const newCur = (ks, P, tcur) => P.pending.cur || (ks.length ? ks[ks.length-1].cur || 'EUR' : tcur || 'EUR');
 function addCost(parent, P){ const n = String(P.pending.knIn||'').trim(), a = String(P.pending.kaIn||'').trim(); if (!n && !a) return false;
   const ks = S.costsOf(parent).sort(byOrder), last = ks[ks.length-1], v = S.num(a);
-  S.add('K', { parent, order: nextOrder(ks), name: n, amount: v == null ? '' : S.r2(v), cur: last ? last.cur || 'EUR' : 'EUR', paid:false }, true);
+  S.add('K', { parent, order: nextOrder(ks), name: n, amount: v == null ? '' : S.r2(v), cur: newCur(ks, P, 'EUR'), paid:false }, true);
   P.pending.knIn = ''; P.pending.kaIn = ''; return true; }
 function wireBudget(parent, P){
   const ks = S.costsOf(parent), byId = (id) => ks.find((c) => c.id === id), done = () => { P.delArm = null; S.render(); };
@@ -166,6 +168,7 @@ function wireBudget(parent, P){
   if (a) { a.oninput = () => { P.pending.kaIn = a.value; };
     a.onkeydown = (e) => { if (e.key !== 'Enter') return; if (e.preventDefault) e.preventDefault(); addCost(parent, P); P.focus = 'knIn'; done(); }; }
   on('kpaid', (id) => { const c = byId(id); if (!c) return; c.paid = !c.paid; c.paidOn = c.paid ? S.TODAY() : ''; S.touch('K', c, true); done(); });
+  on('knewcur', () => { P.pending.cur = newCur(S.costsOf(parent).sort(byOrder), P, 'EUR') === 'EUR' ? 'USD' : 'EUR'; S.render(); });
   on('kcur', (id) => { const c = byId(id); if (!c) return; c.cur = (c.cur || 'EUR') === 'EUR' ? 'USD' : 'EUR'; S.touch('K', c, true); done(); });
   on('kx', (id) => twoTap(P, 'K:' + id, () => { const c = byId(id); if (c) S.remove('K', c, true); done(); }));
   dragRows(P, 'kdrag', 'krow', 'K', () => S.costsOf(parent).sort(byOrder));
@@ -237,7 +240,8 @@ function filterChips(f){
 const viewsOf = (scope) => S.live('V').filter((v) => v.filter && v.filter.scope === scope).sort((a, b) => a.name.localeCompare(b.name));
 function viewsBar(scope, L){
   const vs = viewsOf(scope), cur = vs.find((v) => v.id === L.view), base = cur ? cur.filter : blankFilter(), changed = filterKey(L.filter) !== filterKey(base);
-  return `<div class="bmbar"><button class="chip sm${!cur?' on':''}" data-lview="all">All</button>${vs.map((v) => `<button class="chip sm${cur===v?' on':''}" data-lview="${esc(v.id)}">${esc(v.name)}</button>`).join('')}
+  /* no All chip: a tap on the view showing goes back to everything */
+  return `<div class="bmbar">${vs.map((v) => `<button class="chip sm${cur===v?' on':''}" data-lview="${esc(v.id)}">${esc(v.name)}</button>`).join('')}
     ${changed && filterOn(L.filter) ? `<button class="chip sm add" data-lvnew="1">+ Save</button>` : ''}${cur && !changed ? `<button class="chip sm add${L.delArm==='V:'+cur.id?' arm':''}" data-lvdel="${esc(cur.id)}">${L.delArm==='V:'+cur.id ? 'Delete ' + esc(cur.name) + '?' : '×'}</button>` : ''}</div>
     ${L.naming ? `<div class="vname"><input id="vName" placeholder="Name this view" value="${esc(L.naming.name)}"><button class="btn primary" data-lvsave="1">Save</button><button class="btn" data-lvcancel="1">Cancel</button></div>` : ''}`;
 }
@@ -253,7 +257,7 @@ function wireFilter(scope, L){
   on('fclear', () => { f.q = ''; keep(); });
   on('freset', () => { L.filter = blankFilter(); L.view = 'all'; L.fopen = false; keep(); });
   const q = document.getElementById('fq'); if (q) q.oninput = () => { f.q = q.value; keep(); };
-  on('lview', (id) => { const v = viewsOf(scope).find((x) => x.id === id); L.view = v ? v.id : 'all';
+  on('lview', (id) => { const v = L.view === id ? null : viewsOf(scope).find((x) => x.id === id); L.view = v ? v.id : 'all';
     L.filter = v ? { q: v.filter.q || '', inc: (v.filter.inc || []).slice(), exc: (v.filter.exc || []).slice() } : blankFilter();
     if (v && v.sort) L.sort = v.sort; L.delArm = null; L.naming = null; keep(); });
   on('lvnew', () => { L.naming = { name:'' }; S.ui.focus = 'vName'; S.render(); });
