@@ -28,11 +28,11 @@ const TAGS = ['Before', 'Render', 'Final', 'Plan', 'Receipt', 'Photo'];      /* 
 const base = [['Updated', 'updated', 'text'], ['Deleted', 'deleted', 'text']];
 const T = (key, tab, store, cols) => ({ key, tab, store, cols: [['Id', 'id', 'text']].concat(cols, base) });
 const TABLES = [
-  T('P', 'Projects', 'projects', [['Name', 'name', 'text'], ['Status', 'status', 'text'], ['Kind', 'kind', 'text'], ['Cover', 'cover', 'text'],
+  T('P', 'Projects', 'projects', [['Name', 'name', 'text'], ['Status', 'status', 'text'], ['Description', 'description', 'text'], ['Kind', 'kind', 'text'], ['Cover', 'cover', 'text'],
     ['Target', 'target', 'num'], ['Currency', 'cur', 'text'], ['Room', 'room', 'text'], ['Order', 'order', 'num'], ['Tags', 'tags', 'list'], ['Created', 'created', 'text']]),
-  T('C', 'Care', 'care', [['Name', 'name', 'text'], ['Status', 'status', 'text'], ['Kind', 'kind', 'text'], ['Info', 'info', 'lines'],
+  T('C', 'Care', 'care', [['Name', 'name', 'text'], ['Status', 'status', 'text'], ['Description', 'description', 'text'], ['Kind', 'kind', 'text'], ['Info', 'info', 'lines'],
     ['Secrets', 'secrets', 'lines'], ['Readings', 'readings', 'lines'], ['Order', 'order', 'num'], ['Created', 'created', 'text']]),
-  T('Q', 'Requests', 'requests', [['Name', 'name', 'text'], ['Status', 'status', 'text'], ['Order', 'order', 'num'], ['Tags', 'tags', 'list'],
+  T('Q', 'Requests', 'requests', [['Name', 'name', 'text'], ['Status', 'status', 'text'], ['Description', 'description', 'text'], ['Order', 'order', 'num'], ['Tags', 'tags', 'list'],
     ['People', 'people', 'list'], ['Created', 'created', 'text']]),
   T('L', 'Checklists', 'lists', [['Title', 'title', 'text'], ['Parent', 'parent', 'text'], ['Status', 'status', 'text'], ['Tags', 'tags', 'list'],
     ['People', 'people', 'list'], ['Created', 'created', 'text'], ['Done on', 'doneOn', 'text']]),

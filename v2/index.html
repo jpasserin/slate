@@ -347,6 +347,15 @@
   .cic.sm svg{width:15px;height:15px}
   .brow.left span:last-child{color:var(--good)} .brow.over span:last-child{color:var(--bad)}
   .metabox .li input.a{flex:0 0 120px}
+  /* an item's tabs: Summary in words, the rest as icons */
+  .itabs button svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .itabs button.txt{flex:1.6}
+  .itabs .tn2{font-size:10px}
+  .desc{white-space:pre-wrap;font-size:14px;line-height:1.45;margin:2px 0 4px}
+  .sumpart{cursor:pointer;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .sumpart .ibar{display:flex;align-items:center;gap:8px} .sumpart .ibar .bbar{flex:1;margin:0} .sumpart .pn{font-size:11px;color:var(--muted)}
+  .sumpart .next{font-size:13.5px;margin-top:5px;line-height:1.4;white-space:pre-wrap}
+  .gtitle{font-size:17px;margin:10px 0 8px}
   /* a step: its text gets the room; the date stays small */
   .page.item .li input.d{flex:0 0 92px;font-size:11.5px;padding:4px 3px;letter-spacing:-.2px}
   .page.item .li input.d::-webkit-calendar-picker-indicator{margin:0;padding:0;width:12px}
@@ -361,12 +370,13 @@
   <div id="tabs"></div>
 </div>
 <nav id="nav"></nav>
-<script src="backend.js?v=3"></script>
-<script src="js/util.js?v=3"></script>
-<script src="js/model.js?v=3"></script>
-<script src="js/store.js?v=3"></script>
-<script src="js/blocks.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="backend.js?v=4"></script>
+<script src="js/util.js?v=4"></script>
+<script src="js/model.js?v=4"></script>
+<script src="js/store.js?v=4"></script>
+<script src="js/blocks.js?v=4"></script>
+<script src="js/guides.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 <script>S2.BK = window.Slate2Backend; S2.boot();</script>
 </body>
 </html>

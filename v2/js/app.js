@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 3;
+S.APP_VERSION = 4;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -112,12 +112,20 @@ function screenCare(){
    The header: what it is, its name with ✏️, then its status (a tap shows the
    others), tags and people in a row. ✏️ opens the name, status, tags, people
    (a project: its budget target; a care item: its kind, info and secrets) and
-   Delete. Then the tabs: a request and a project have Checklist, Budget and
-   Updates; a care item Checklist, Updates, Info and Budget. */
-const TABS = { request:[['check', 'Checklist'], ['budget', 'Budget'], ['updates', 'Updates']],
-  project:[['check', 'Checklist'], ['budget', 'Budget'], ['updates', 'Updates']],
-  care:[['check', 'Checklist'], ['updates', 'Updates'], ['info', 'Info'], ['budget', 'Budget']] };
-function openPage(kind, id, tab){ ui.page = { kind, id, tab: tab || 'check', meta:false, rep:null, delArm:null, statPick:false, drag:null, pending:{}, shown:{} }; ui.focus = null; if (typeof scrollTo === 'function') scrollTo(0, 0); render(); }
+   Delete. Then the tabs: Summary, and as icons Checklist, Budget, Updates,
+   Guides. An item opens on its Summary (from Today: on its Checklist). */
+const TAB_ICON = {
+  check:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7.5 12.5l3 3 6-6.5"/>',
+  budget:'<path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  updates:'<circle cx="12" cy="12" r="10"/><path d="M12 7v6.5"/><path d="M12 17h.01"/>',
+  guides:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+};
+const TABS = [['summary', 'Summary'], ['check', 'Checklist'], ['budget', 'Budget'], ['updates', 'Updates'], ['guides', 'Guides']];
+const guidesOf = (parent) => S.live('G').filter((g) => g.parent === parent).sort((a, b) => (+a.order||0) - (+b.order||0) || a.title.localeCompare(b.title));
+const sectionsOf = (gid) => S.live('H').filter((h) => h.guide === gid).sort((a, b) => (+a.order||0) - (+b.order||0));
+/* the step that comes next: the earliest due, else the first not done */
+const nextStep = (steps) => { const open = steps.filter((s) => !s.done); return open.filter((s) => s.due).sort((a, b) => a.due.localeCompare(b.due))[0] || open[0] || null; };
+function openPage(kind, id, tab){ ui.page = { kind, id, tab: tab || 'summary', section:null, meta:false, rep:null, delArm:null, statPick:false, drag:null, pending:{}, shown:{} }; ui.focus = null; if (typeof scrollTo === 'function') scrollTo(0, 0); render(); }
 function newItem(kind){
   const key = KEY_OF_KIND[kind], rows = S.live(key), it = S.add(key, { name:'', status:'To Do', order: S.nextOrder(rows), created: S.NOW(), kind: kind === 'care' ? 'other' : kind === 'project' ? 'room' : undefined }, true);
   openPage(kind, it.id); ui.page.meta = true; ui.page.fresh = true; ui.focus = 'mName'; render();
@@ -131,12 +139,13 @@ function pageItem(){ const P = ui.page; if (!P) return null; const it = S.byId(K
 function screenPage(){
   const P = ui.page, it = pageItem(); if (!it) { ui.page = null; return BODY[ui.tab](); }
   const par = S.parentOf(P.kind, it.id), l = listOf(par), steps = l ? stepsOf(l.id) : [], pr = progress(steps), armed = (k) => P.delArm === k;
-  const ups = S.updatesOf(par).length, nk = costsOf(par).length;
-  const tabs = TABS[P.kind], count = { check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '' };
+  const upList = S.updatesOf(par), ups = upList.length, nk = costsOf(par).length, gs = guidesOf(par);
+  const count = { check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '', guides: gs.length ? String(gs.length) : '' };
   const meta = P.meta ? `
     <div class="metabox">
       <div class="field"><label>Name</label><input id="mName" value="${esc(it.name)}" placeholder="${P.kind === 'request' ? 'What is to be dealt with' : P.kind === 'project' ? 'The project' : 'What to look after'}"></div>
       <div class="field"><label>Status</label><div class="chips">${S.STATUS_PC.map((s) => `<button class="chip sm${it.status===s?' on':''}" data-mstat="${esc(s)}">${sdot(s)}${esc(s)}</button>`).join('')}</div></div>
+      <div class="field"><label>Description</label><textarea id="mDesc" placeholder="In a few words">${esc(it.description)}</textarea></div>
       ${P.kind !== 'care' ? `<div class="field"><label>Tags <span class="muted">comma-separated</span></label><input id="mTags" value="${esc((it.tags||[]).join(', '))}" autocapitalize="off"></div>
       <div class="field"><label>People <span class="muted">comma-separated</span></label><input id="mPeople" value="${esc((it.people||[]).join(', '))}"></div>` : ''}
       ${P.kind === 'project' ? `<div class="field"><label>Budget target</label><div class="li"><input class="a" id="mTarget" value="${esc(it.target)}" inputmode="decimal" placeholder="none"><button class="chip on sm" data-mcur="1">${S.SYM[it.cur || 'EUR']}</button></div></div>` : ''}
@@ -150,21 +159,47 @@ function screenPage(){
     <div class="metarow"><button class="chip sm" data-mpick="1">${sdot(it.status)}${esc(it.status)}</button>${(it.tags||[]).map((g) => `<span class="cap">${esc(g)}</span>`).join('')}${(it.people||[]).map(capOf).join('')}</div>
     ${P.statPick ? `<div class="spick">${S.STATUS_PC.filter((s) => s !== it.status).map((s) => `<button class="chip sm" data-mstat="${esc(s)}">${sdot(s)}${esc(s)}</button>`).join('')}</div>` : ''}`;
   let body = '';
+  if (P.tab === 'summary') body = summaryHtml(P, it, par, steps, pr, upList);
+  if (P.tab === 'guides') body = guidesHtml(P, gs);
   if (P.tab === 'check') body = l ? S.checklistHtml(l, P) : S.checklistHtml({ id:'' }, P);
   if (P.tab === 'budget') body = S.budgetHtml(par, P, P.kind === 'project' ? it.target : null, it.cur);
   if (P.tab === 'updates') body = S.updatesHtml(par, P);
-  if (P.tab === 'info') { const kv = S.kvLines(it.info), sec = S.kvLines(it.secrets);
-    body = (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
-      + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '')
-      || '<div class="empty">Nothing yet: ✏️ to add the brand, model, sizes, codes…</div>'; }
   return `
   <div class="page item">
     ${meta}
-    <div class="ctabs">${tabs.map(([k, lab]) => `<button class="${P.tab===k?'on':''}" data-ptab="${k}">${lab}${count[k] ? `<span class="tn2">${esc(count[k])}</span>` : ''}</button>`).join('')}</div>
+    <div class="ctabs itabs">${TABS.map(([k, lab]) => `<button class="${P.tab===k?'on':''}${k==='summary'?' txt':''}" data-ptab="${k}" aria-label="${lab}">${k === 'summary' ? lab : `<svg viewBox="0 0 24 24">${TAB_ICON[k]}</svg>`}${count[k] ? `<span class="tn2">${esc(count[k])}</span>` : ''}</button>`).join('')}</div>
     ${body}
     <div class="stamp">${esc(LABEL[P.kind])}${it.created ? ' · Created ' + esc(S.dLabel(it.created)) : ''}${it.updated ? ' · Updated ' + esc(S.dLabel(it.updated)) : ''}</div>
     <div class="closebar"><button class="btn close" data-pclose="1">Close</button></div>
   </div>`;
+}
+/* Summary: status, tags, people; the description; the checklist's progress
+   and its next step; the budget's progress; the last update. Each part opens
+   its tab. A care item's details and secrets are here too. */
+function summaryHtml(P, it, par, steps, pr, ups){
+  const nx = nextStep(steps), b = budget(costsOf(par)), t = P.kind === 'project' ? S.num(it.target) : null;
+  const cur = it.cur || Object.keys(b)[0] || 'EUR', x = b[cur] || { total:0, paid:0, due:0 };
+  /* the budget's bar: what is paid, of the target (a project with one), else of all the lines */
+  const of = t != null ? t : x.total, bpct = of > 0 ? Math.min(100, Math.round(x.paid * 100 / of)) : 0;
+  const kv = S.kvLines(it.info), sec = S.kvLines(it.secrets), last = ups[0];
+  const part = (k, title, inner) => `<div class="sumpart" data-sgo="${k}"><div class="sec"><span>${title}</span><span class="chev">›</span></div>${inner}</div>`;
+  return `
+    ${String(it.description||'').trim() ? `<div class="desc">${esc(it.description)}</div>` : `<div class="empty">No description: ✏️ to add one.</div>`}
+    ${part('check', 'Checklist', pr.n ? `<div class="ibar">${S.progressBar(pr)}<span class="pn">${pr.d}/${pr.n}</span></div>` + (nx ? `<div class="next"><span class="muted">Next:</span> ${esc(nx.text || '(no text)')}${nx.due ? ` <span class="when ${S.dueClass(nx.due)}">${esc(S.dLabel(nx.due))}</span>` : ''}</div>` : '<div class="next muted">All done.</div>') : '<div class="empty">No step yet.</div>')}
+    ${part('budget', 'Budget', x.total || t != null ? `<div class="ibar">${S.progressBar({ pct: bpct })}<span class="pn">${bpct}%</span></div><div class="next">${esc(S.money(x.paid, cur))} paid${t != null ? ' of ' + esc(S.money(t, cur)) : ' of ' + esc(S.money(x.total, cur))}${x.due ? ' · ' + esc(S.money(x.due, cur)) + ' to pay' : ''}</div>` : '<div class="empty">No cost yet.</div>')}
+    ${part('updates', 'Last update', last ? `<div class="next"><span class="when">${esc(S.dLabel(last.date))}</span> ${esc(last.text.length > 220 ? last.text.slice(0, 220) + '…' : last.text)}</div>` : '<div class="empty">No update yet.</div>')}
+    ${P.kind === 'care' ? (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
+      + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '') : ''}`;
+}
+/* Guides: each guide and its sections; a section opens to read, with the one before and after */
+function guidesHtml(P, gs){
+  const h = P.section ? S.byId('H', P.section) : null;
+  if (h && !h.deleted) { const all = sectionsOf(h.guide), i = all.findIndex((x) => x.id === h.id), g = S.byId('G', h.guide), prev = all[i-1], next = all[i+1];
+    return `<div class="guide"><button class="chip sm" data-gsback="1">‹ ${esc(g ? g.title : 'Guide')}</button>
+      <h3 class="gtitle">${esc(h.order ? h.order + '. ' : '')}${esc(h.title)}</h3>${S.md(h.text)}
+      <div class="btnrow" style="margin-top:14px">${prev ? `<button class="btn" data-gsopen="${esc(prev.id)}">‹ ${esc(prev.title)}</button>` : ''}${next ? `<button class="btn" data-gsopen="${esc(next.id)}">${esc(next.title)} ›</button>` : ''}</div></div>`; }
+  return gs.map((g) => `<div class="sec">${esc(g.title)}</div>${sectionsOf(g.id).map((x) => `<div class="trow" data-gsopen="${esc(x.id)}"><span class="gnum">${esc(x.order)}</span><span class="tn">${esc(x.title)}</span><span class="chev">›</span></div>`).join('') || '<div class="empty">No section yet.</div>'}`).join('')
+    || '<div class="empty">No guide yet.</div>';
 }
 function wirePage(){
   const P = ui.page, it = pageItem(); if (!it) return;
@@ -183,6 +218,12 @@ function wirePage(){
   S.on('mcur', () => { it.cur = (it.cur || 'EUR') === 'EUR' ? 'USD' : 'EUR'; keep(); done(); });
   S.on('mkind', (k) => { it.kind = k; if (!String(it.secrets||'').trim() && S.CARE_KINDS[k].secrets) it.secrets = S.CARE_KINDS[k].secrets; if (!String(it.readings||'').trim() && S.CARE_KINDS[k].readings) it.readings = S.CARE_KINDS[k].readings; keep(); done(); });
   S.field('mInfo', (v) => { it.info = v; keep(); });
+  S.field('mDesc', (v) => { it.description = v; keep(); });
+  /* the summary's parts open their tab; a guide's section opens to read */
+  S.on('sgo', (k) => { P.tab = k; done(); });
+  S.on('gsopen', (id) => { P.section = id; if (typeof scrollTo === 'function') scrollTo(0, 0); done(); });
+  S.on('gsback', () => { P.section = null; done(); });
+  S.on('gsec', (n) => { const h = S.byId('H', P.section), sec = h && sectionsOf(h.guide).find((x) => String(x.order) === String(n)); if (sec) { P.section = sec.id; if (typeof scrollTo === 'function') scrollTo(0, 0); } done(); });
   S.field('mSecrets', (v) => { it.secrets = v; keep(); });
   S.on('msec', (i) => { P.shown[i] = !P.shown[i]; render(); });
   S.on('mdel', () => S.twoTap(P, 'item', () => { const l = listOf(par); if (l) S.remove('L', l, true); S.remove(key, it, true); ui.page = null; render(); }));
@@ -253,13 +294,15 @@ const BODY = { today:screenToday, requests:() => screenList('requests'), project
 function render(){
   const at = ui.tab === 'settings' ? ui.last || 'today' : ui.tab;
   document.getElementById('nav').innerHTML = BAR.map(([k, label]) => `<button class="${at===k?'active':''}" data-tab="${k}"><span class="ico"><svg viewBox="0 0 24 24">${ICONS[k]}</svg></span>${label}</button>`).join('');
-  document.getElementById('appTitle').innerHTML = `<span data-tab="today">Slate<span class="dot">.</span></span>`;
+  document.getElementById('appTitle').innerHTML = `<span data-about="1">Slate<span class="dot">.</span></span>`;
   document.getElementById('setBtn').innerHTML = `<button class="hdrbtn${ui.tab==='settings'?' on':''}" data-tab="${ui.tab==='settings' ? at : 'settings'}" aria-label="Settings"><svg viewBox="0 0 24 24">${ICONS.gear}</svg></button>`;
   const sd = document.getElementById('syncDot');
   if (sd) sd.innerHTML = S.connected() && store.stale ? `<button class="chip sm on" data-reload="1" style="background:var(--bad);border-color:var(--bad)">Reload</button>` : S.connected() && store.dirty.length ? `<span class="syncdot">${store.dirty.length} waiting</span>` : '';
   const body = ui.page && ui.tab !== 'settings' ? screenPage() : (BODY[ui.tab] || screenToday)();
-  paint(document.getElementById('tabs'), `<div class="tab">${body}</div>`);
+  paint(document.getElementById('tabs'), `<div class="tab">${ui.about ? aboutSheet() : ''}${body}</div>`);
+  if (ui.about) ui.about.fresh = false;
   wire();
+  S.loadWanted();
   /* an update's box is as tall as its text */
   const tabsEl = document.getElementById('tabs');
   if (tabsEl && typeof tabsEl.querySelectorAll === 'function') tabsEl.querySelectorAll('.upd2 textarea, .metabox textarea').forEach((ta) => {
@@ -269,6 +312,27 @@ function render(){
     if (f && f.focus && (typeof document.activeElement === 'undefined' || document.activeElement !== f)) { f.focus(); try { const n = String(f.value||'').length; if (f.setSelectionRange) f.setSelectionRange(n, n); } catch (e) {} } }
 }
 S.render = render;
+
+/* About, from the name: which version runs, which one the sheet answers with,
+   when it last synced; a hard reload and a sync. */
+function aboutSheet(){
+  const st = S.syncState;
+  return `
+  <div class="sheetwrap">
+    <div class="scrim" data-aboutclose="1"></div>
+    <div class="sheet${ui.about.fresh?' enter':''}">
+      <h3>Slate<span style="color:var(--accent)">.</span></h3>
+      <div class="rows">
+        <div class="row"><span class="k">App</span><span class="v">Slate 2 · v${S.APP_VERSION}</span></div>
+        <div class="row"><span class="k">Backend</span><span class="v">${store.backendVersion ? 'v' + esc(store.backendVersion) : '—'}</span></div>
+        <div class="row"><span class="k">Synced</span><span class="v">${store.syncedAt ? esc(S.dLabel(store.syncedAt)) + ' ' + new Date(store.syncedAt).toTimeString().slice(0, 5) : 'never'}</span></div>
+      </div>
+      <div class="btnrow" style="margin-top:10px"><button class="btn" data-reload="1">Hard reload</button><button class="btn primary" data-bksync="1" ${S.connected()?'':'disabled'}>Sync</button></div>
+      ${st.msg ? `<div class="status ${st.bad?'bad':'ok'}">${esc(st.msg)}</div>` : ''}
+      <div class="foot"><button class="btn close" style="flex:1" data-aboutclose="1">Close</button></div>
+    </div>
+  </div>`;
+}
 
 async function hardReload(){
   try {
@@ -284,9 +348,11 @@ function wire(){
     if (v !== 'settings') { ui.last = v; store.ui.tab = v; S.save(); if (v !== ui.tab || !ui.page) ui.page = null; else ui.page = null; }
     ui.tab = v; ui.io = null; render(); });
   on('reload', hardReload);
+  on('about', () => { ui.about = { fresh:true }; render(); });
+  on('aboutclose', () => { ui.about = null; render(); });
   /* Today's rows: the item's checklist; a list's rows and a care tile: the item's page */
   on('topen', (v) => { const [kind, id] = v.split('|'); ui.tab = kind === 'request' ? 'requests' : kind === 'project' ? 'projects' : 'care'; store.ui.tab = ui.tab; S.save(); openPage(kind, id, 'check'); });
-  on('iopen', (v) => { const [kind, id] = v.split('|'); openPage(kind, id, 'check'); });
+  on('iopen', (v) => { const [kind, id] = v.split('|'); openPage(kind, id, 'summary'); });
   on('inew', (kind) => newItem(kind));
   for (const scope of ['requests', 'projects']) if (ui.tab === scope && !ui.page) {
     const L = listState(scope);
