@@ -1,0 +1,1170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- floor.html: a copy of Floor made by v2/sync-floor.js, with Slate 2's storage shim. Do not edit: run the script again. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Floor</title>
+<meta name="description" content="Top-view room planner: load a room project, drag furniture, keep layouts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Floor: a drafting sheet. The plan fills the main area, a control strip sits on the right (stacks below on phones). */
+:root{
+  --paper:#f6f7f9; --sheet:#ffffff; --ink:#1b1f27; --muted:#626b7a; --line:#d9dde4; --grid:#eceff3;
+  --wall:#1b1f27; --accent:#1f4e9c; --accent-soft:#e3ebf8; --dim:#1f4e9c; --room-dim:#c62828;
+  --bad:#c62828; --bad-soft:#fde4e4; --warn:#b26a00; --warn-soft:#fff1d6; --ok:#2e7d4f;
+  --fixed:#e9ebef; --rad:#c9ced8;
+  --f-display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --mix:16%;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#12151b; --sheet:#191d25; --ink:#e7eaf0; --muted:#98a1b1; --line:#2c323d; --grid:#222732;
+  --wall:#d6dae2; --accent:#7fa8ec; --accent-soft:#1f2b40; --dim:#8fb3f0; --room-dim:#ef7b7b;
+  --bad:#f07070; --bad-soft:#3a1f22; --warn:#f0b450; --warn-soft:#3a2d17; --ok:#6fcf97;
+  --fixed:#262b35; --rad:#3a414e; --mix:24%; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#12151b; --sheet:#191d25; --ink:#e7eaf0; --muted:#98a1b1; --line:#2c323d; --grid:#222732;
+  --wall:#d6dae2; --accent:#7fa8ec; --accent-soft:#1f2b40; --dim:#8fb3f0; --room-dim:#ef7b7b;
+  --bad:#f07070; --bad-soft:#3a1f22; --warn:#f0b450; --warn-soft:#3a2d17; --ok:#6fcf97;
+  --fixed:#262b35; --rad:#3a414e; --mix:24%; color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px;box-sizing:border-box}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:12px}
+h1{font-family:var(--f-display);font-weight:600;font-size:22px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.brand{font:600 13px var(--f-display);color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.sub{color:var(--muted);font-size:13px;flex-basis:100%}
+.projbar{display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap}
+select{font:500 13px var(--f-body);color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:5px;padding:6px 8px;max-width:260px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;align-items:start}
+@media (max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
+.sheet{background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+svg#plan{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 2px 2px}
+.toolbar .sep{flex:1}
+button{font:500 13px var(--f-body);color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:5px;padding:6px 10px;cursor:pointer;line-height:1.2}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--sheet)}
+button:disabled{opacity:.45;cursor:default}
+button.linkish{background:none;border:none;padding:2px 0;color:var(--muted);text-decoration:underline;font-size:12px}
+.hint{color:var(--muted);font-size:12px}
+.hint kbd{font:500 11px var(--f-mono);border:1px solid var(--line);border-radius:3px;padding:0 4px;background:var(--paper)}
+aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:12px}
+.panel h2{font:600 11px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+details.panel>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;font:600 11px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::before{content:"\25B8";font-size:11px;transition:transform .15s}
+details.panel[open]>summary::before{transform:rotate(90deg)}
+details.panel>summary .cnt{text-transform:none;letter-spacing:0;font-weight:400}
+details.panel[open]>summary{margin-bottom:8px}
+@media (prefers-reduced-motion:reduce){details.panel>summary::before{transition:none}}
+.items,.variants{display:flex;flex-direction:column;gap:4px}
+.item,.variant{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:6px;border-radius:5px;cursor:pointer;border:1px solid transparent}
+.item:hover,.variant:hover{background:var(--paper)}
+.item.sel,.variant.sel{border-color:var(--accent);background:var(--accent-soft)}
+.item input,.variant input{margin:0}
+.nm{font-weight:500;display:block}
+.sz{display:block;color:var(--muted);font:12px var(--f-mono)}
+.pr{font:500 12px var(--f-mono);white-space:nowrap}
+.swatch{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:6px;vertical-align:0}
+.pill{font:500 11px var(--f-body);padding:2px 7px;border-radius:99px;white-space:nowrap}
+.pill.ok{color:var(--ok);border:1px solid var(--line)}
+.pill.bad{color:var(--bad);background:var(--bad-soft)}
+.pill.warn{color:var(--warn);background:var(--warn-soft)}
+.pill.off{color:var(--muted);border:1px dashed var(--line)}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.fields label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.fields input{font:14px var(--f-mono);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:5px 6px;width:100%;font-variant-numeric:tabular-nums}
+.clear{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px}
+.clear dt{color:var(--muted)} .clear dd{margin:0;font:13px var(--f-mono);text-align:right;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.row input[type=text]{flex:1;min-width:0;font:14px var(--f-body);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.saved{display:flex;flex-direction:column;gap:4px}
+.saved .s{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:5px 6px;border-radius:5px;border:1px solid var(--line);cursor:pointer}
+.saved .s:hover{border-color:var(--accent)}
+.saved .s.cur{border-color:var(--accent);background:var(--accent-soft)}
+.saved .s .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saved .s .t{color:var(--muted);font-size:11px;display:block}
+.saved .s .dirty{font:500 11px var(--f-body);color:var(--warn);background:var(--warn-soft);padding:1px 6px;border-radius:99px;white-space:nowrap}
+.curline{font-size:12.5px;margin:8px 0 6px;color:var(--muted)}
+.curline b{color:var(--ink);font-weight:600}
+.confirm{margin-top:8px;padding:8px;border:1px solid var(--warn);background:var(--warn-soft);border-radius:6px;font-size:12.5px}
+.confirm .row{margin-top:6px}
+.note{font-size:12px;color:var(--muted);margin:6px 0 0}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--sheet);padding:8px 14px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100vw - 32px)}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--ink);padding:16px;width:min(760px,calc(100vw - 32px))}
+dialog::backdrop{background:rgb(0 0 0 / .35)}
+dialog h2{font:600 16px var(--f-display);margin:0 0 6px}
+dialog textarea{width:100%;height:min(56vh,520px);font:12.5px/1.45 var(--f-mono);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:8px;resize:vertical}
+.err{color:var(--bad);font-size:12.5px;min-height:1.2em;margin:6px 0}
+.empty{padding:40px 16px;text-align:center;color:var(--muted)}
+/* plan graphics */
+.wall{fill:var(--wall)} .floor{fill:var(--sheet)} .gridl{stroke:var(--grid);stroke-width:.6}
+.gap{fill:var(--sheet)} .glass{stroke:var(--ink);stroke-width:.5}
+.fx-cabinet{fill:var(--fixed);stroke:var(--ink);stroke-width:.6} .fx-x{stroke:var(--muted);stroke-width:.4}
+.fx-radiator{fill:var(--rad);stroke:var(--ink);stroke-width:.4}
+.fx-fixture{fill:var(--sheet);stroke:var(--ink);stroke-width:.6}
+.fx-zone{fill:var(--muted);opacity:.12}
+.swing{fill:none;stroke:var(--muted);stroke-width:.6;stroke-dasharray:3 2}
+.swingzone{fill:var(--warn);opacity:.13}
+.leaf{fill:var(--sheet);stroke:var(--ink);stroke-width:.7}
+.lbl{font:7px var(--f-body);fill:var(--muted)}
+.rdim{stroke:var(--room-dim);stroke-width:.5} .rdimt{font:7px var(--f-mono);fill:var(--room-dim)}
+.fur{cursor:grab} .fur.drag{cursor:grabbing}
+.fur .body{stroke:var(--c);fill:color-mix(in srgb,var(--c) var(--mix),var(--sheet));stroke-width:1.2}
+.fur .back{fill:var(--c)}
+.fur .det{fill:none;stroke:var(--c);stroke-width:.6}
+.fur .hit{fill:transparent}
+.fur.sel .body{stroke-width:2}
+.fur.soft .body{stroke-dasharray:5 3;fill:color-mix(in srgb,var(--c) 9%,transparent)}
+.fur.wall .body{stroke-dasharray:3 1.5}
+.fur.bad .body{stroke:var(--bad)!important;stroke-dasharray:4 2}
+.fur .zone{fill:color-mix(in srgb,var(--c) 10%,transparent);stroke:var(--c);stroke-width:.6;stroke-dasharray:3 2}
+.zonelbl{font:500 6.5px var(--f-body);fill:var(--c);text-anchor:middle}
+.furlbl{font:500 8.5px var(--f-body);fill:var(--ink);pointer-events:none;text-anchor:middle}
+.furlbl.small{font-size:6.5px;fill:var(--muted)}
+.cdim{stroke:var(--dim);stroke-width:.7} .cdimt{font:500 8px var(--f-mono);fill:var(--dim);paint-order:stroke;stroke:var(--sheet);stroke-width:3px;stroke-linejoin:round}
+.selbox{fill:none;stroke:var(--accent);stroke-width:.8;stroke-dasharray:2 2}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Floor</span>
+  <h1 id="title">Room planner</h1>
+  <div class="projbar">
+    <label for="projSel" class="hint">Project</label>
+    <select id="projSel" aria-label="Project"></select>
+    <button id="projOpen" title="Open a project file (.json)">Open…</button>
+    <button id="projEdit" title="View or edit the project as JSON">Edit</button>
+    <input type="file" id="projFile" accept=".json,application/json" hidden>
+  </div>
+  <span class="sub" id="subtitle"></span>
+</header>
+
+<div class="app" id="app">
+  <div class="sheet">
+    <svg id="plan" viewBox="0 0 400 300" aria-label="Room plan, top view, north up"></svg>
+    <div class="toolbar">
+      <button id="rotL" title="Rotate 90° counter-clockwise (Q)">⟲ 90°</button>
+      <button id="rotR" title="Rotate 90° clockwise (E)">⟳ 90°</button>
+      <button id="rotF" title="Rotate 15° clockwise (Shift+E)">+15°</button>
+      <button id="align" title="Turn the back to the nearest wall and push it there (W)">Back to wall</button>
+      <button id="hide" title="Take it out of the room (Delete)">Remove</button>
+      <span class="sep"></span>
+      <label class="hint"><input type="checkbox" id="showZones" checked> Use zones</label>
+      <label class="hint"><input type="checkbox" id="snap" checked> Snap</label>
+    </div>
+    <p class="hint" style="margin:4px 2px 0">Drag to move · <kbd>Q</kbd>/<kbd>E</kbd> rotate 90° (<kbd>Shift</kbd>: 15°) · <kbd>W</kbd> back to wall · arrows nudge 1 cm (<kbd>Shift</kbd> 10) · double-click rotates · hold <kbd>Alt</kbd> to drag without snapping.</p>
+  </div>
+
+  <aside>
+    <section class="panel" id="layoutPanel">
+      <h2>Layouts</h2>
+      <div class="saved" id="saved" role="listbox" aria-label="Saved layouts"></div>
+      <p class="note" id="storeNote">Loading saved layouts…</p>
+      <p class="curline" id="curLine"></p>
+      <div class="row">
+        <button class="primary" id="saveBtn" title="Save the room into the selected layout">Save</button>
+        <button id="saveAsBtn" title="Save the room as a new layout">Save as new</button>
+        <button id="renBtn">Rename</button>
+        <button id="delBtn">Delete</button>
+      </div>
+      <div class="row" id="nameRow" hidden style="margin-top:8px">
+        <input type="text" id="saveName" placeholder="Layout name" maxlength="60" aria-label="Layout name">
+        <button class="primary" id="nameOk">OK</button>
+        <button id="nameCancel">Cancel</button>
+      </div>
+      <div class="confirm" id="switchBar" hidden role="alertdialog" aria-live="polite">
+        <span id="switchText"></span>
+        <div class="row">
+          <button class="primary" id="swSave">Save, then switch</button>
+          <button id="swDiscard">Discard changes</button>
+          <button id="swCancel">Stay</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:6px;gap:12px">
+        <button id="copyJson" class="linkish">Copy layout as JSON</button>
+        <button id="dlJson" class="linkish">Download layout</button>
+      </div>
+    </section>
+
+    <section class="panel" id="selPanel">
+      <h2 id="selTitle">Selected</h2>
+      <div id="varBox" hidden>
+        <div class="variants" id="variants" role="radiogroup"></div>
+        <div style="height:6px"></div>
+      </div>
+      <div class="fields">
+        <label for="fx">Centre x<input id="fx" type="number" step="1"></label>
+        <label for="fy">Centre y<input id="fy" type="number" step="1"></label>
+        <label for="fr">Rotation°<input id="fr" type="number" step="15"></label>
+      </div>
+      <div id="sizeBox" hidden>
+        <div class="fields">
+          <label for="fw">Width<input id="fw" type="number" step="1" min="1"></label>
+          <label for="fd">Depth<input id="fd" type="number" step="1" min="1"></label>
+          <label for="fh">Height<input id="fh" type="number" step="5" min="1"></label>
+        </div>
+      </div>
+      <div id="zoneBox" hidden>
+        <div class="fields">
+          <label for="fz" id="fzLbl">Zone depth<input id="fz" type="number" step="1" min="0"></label>
+        </div>
+      </div>
+      <dl class="clear" id="clear"></dl>
+      <p class="note" id="axisNote"></p>
+    </section>
+
+    <details class="panel" id="equip">
+      <summary>Furniture <span class="cnt" id="equipCnt"></span></summary>
+      <div class="items" id="items"></div>
+    </details>
+  </aside>
+</div>
+<div class="empty" id="emptyMsg" hidden></div>
+
+<dialog id="projDlg" aria-labelledby="projDlgT">
+  <h2 id="projDlgT">Project JSON</h2>
+  <p class="note" style="margin:0 0 8px">Room outline, openings, fixed elements and the furniture catalogue, in cm. Edit and press “Use this project”. A built-in project is saved as your own copy.</p>
+  <textarea id="projText" spellcheck="false" aria-label="Project JSON"></textarea>
+  <div class="err" id="projErr"></div>
+  <div class="row">
+    <button class="primary" id="projApply">Use this project</button>
+    <button id="projDownload">Download</button>
+    <button id="projDelete" hidden>Delete my copy</button>
+    <span style="flex:1"></span>
+    <button id="projClose">Close</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* Slate 2: Floor's storage is Slate's sheet (rooms and layouts), reached through the page that opened it. */
+(function () {
+  if (window.parent === window) return;
+  const watchers = {}, waiting = {}; let n = 0;
+  const ask = (msg) => new Promise((res, rej) => { const id = ++n; waiting[id] = { res, rej }; window.parent.postMessage(Object.assign({ slateFloor: 1, id }, msg), location.origin); });
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || !e.data.slateFloor) return;
+    const m = e.data;
+    if (m.snapshot) { (watchers[m.snapshot] || []).forEach((cb) => cb({ docs: m.docs.map((d) => ({ id: d.id, data: () => d.data })) })); return; }
+    const w = waiting[m.id]; if (!w) return; delete waiting[m.id];
+    m.error ? w.rej(Object.assign(new Error(m.error), { code: m.error })) : w.res(m.result);
+  });
+  const db = {
+    collection: (name) => ({ onSnapshot: (cb) => { (watchers[name] = watchers[name] || []).push(cb); ask({ op: 'watch', name }); return () => {}; } }),
+    doc: (p) => { const [name, id] = p.split('/');
+      return { set: (body) => ask({ op: 'set', name, docId: id, body }), update: (body) => ask({ op: 'update', name, docId: id, body }), delete: () => ask({ op: 'delete', name, docId: id }) }; },
+  };
+  window.claude = { use: (what) => what === 'db' ? Promise.resolve(db) : Promise.reject(new Error('not here')) };
+  /* the project's room opens first: ?project=<room id> (Floor reads it).
+     Floor's note about where layouts are kept, said for Slate */
+  document.addEventListener('DOMContentLoaded', () => { const n = document.getElementById('storeNote'); if (!n) return;
+    const fix = () => { if (/shared with Claude/.test(n.textContent)) n.textContent = n.textContent.replace(/Layouts are shared with Claude, for the 3D model\./, 'Layouts are kept in your Slate sheet.'); };
+    new MutationObserver(fix).observe(n, { childList: true, characterData: true, subtree: true }); fix(); });
+})();
+</script>
+<script>
+(() => {
+"use strict";
+const SVGNS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const rad = a => a * Math.PI / 180;
+const dot = (a, b) => a[0]*b[0] + a[1]*b[1];
+const fmt = v => (Math.round(v*10)/10).toString();
+const pathOf = pts => "M " + pts.map(p => p.map(v => (+v).toFixed(2)).join(" ")).join(" L ") + " Z";
+const clone = o => JSON.parse(JSON.stringify(o));
+
+// ================================================================ project model
+// A project = one room. Units cm, origin = a corner you choose, x right (east), y down (south).
+// rot = degrees clockwise; at 0 an item's back faces up (north). See projects/README.md for the format.
+let P = null;            // the loaded project, normalised
+let CAT = {};            // id -> catalogue item
+let ORDER = [];          // draw order
+let state = {};          // id -> {cx, cy, rot, on, w?, d?, h?, variant?, zone?: {variantId: depth}}
+let selected = null, snapOn = true, showZones = true;
+let currentId = null, baseline = null;
+
+function normalise(pr){
+  if (!pr || typeof pr !== "object") throw new Error("Not a JSON object.");
+  if (!pr.id || !/^[a-z0-9][a-z0-9-]*$/.test(pr.id)) throw new Error("\"id\" must be lowercase letters, digits and dashes.");
+  const room = pr.room || {};
+  if (!Array.isArray(room.outline) || room.outline.length < 3) throw new Error("room.outline needs at least 3 [x, y] points.");
+  let O = room.outline.map(p => [+p[0], +p[1]]);
+  if (O.some(p => !isFinite(p[0]) || !isFinite(p[1]))) throw new Error("room.outline has a point that is not two numbers.");
+  // edges must run clockwise on screen (y down) so that the inward normal is (-dy, dx)
+  let area = 0; for (let i = 0; i < O.length; i++){ const a = O[i], b = O[(i+1) % O.length]; area += a[0]*b[1] - b[0]*a[1]; }
+  let T = room.wall ?? 10; T = Array.isArray(T) ? T.map(Number) : O.map(() => +T);
+  if (area < 0){ O = O.slice().reverse(); T = T.slice(0, O.length).reverse(); T.push(T.shift()); }
+  const items = pr.items || {};
+  if (!Object.keys(items).length) throw new Error("\"items\" (the furniture catalogue) is empty.");
+  for (const [id, c] of Object.entries(items)){
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`item id "${id}": use letters, digits, - or _.`);
+    if (!c.variants && !(+c.w > 0 && +c.d > 0)) throw new Error(`item "${id}" needs w and d (cm), or variants.`);
+    if (c.variants && (!Array.isArray(c.variants) || !c.variants.length)) throw new Error(`item "${id}": variants must be a non-empty list.`);
+  }
+  return {...pr, room: {...room, outline: O, wallT: T, grid: room.grid ?? 50}, items};
+}
+
+let EDGES = [], OUTER = [], FIXED = [], DOOR_ZONES = [], WIN_ZONES = [];
+function buildGeometry(){
+  const O = P.room.outline, T = P.room.wallT;
+  EDGES = O.map((a, i) => {
+    const b = O[(i + 1) % O.length], dx = b[0]-a[0], dy = b[1]-a[1], L = Math.hypot(dx, dy);
+    return {a, b, n:[-dy/L, dx/L], u:[dx/L, dy/L], L, t: T[i] ?? T[0] ?? 10};
+  });
+  const lines = EDGES.map(e => [[e.a[0] - e.n[0]*e.t, e.a[1] - e.n[1]*e.t], [e.b[0]-e.a[0], e.b[1]-e.a[1]]]);
+  OUTER = lines.map((ln, i) => {
+    const [p, d] = lines[(i + lines.length - 1) % lines.length], [q, e] = ln;
+    const den = d[0]*e[1] - d[1]*e[0];
+    if (Math.abs(den) < 1e-9) return q;
+    const s = ((q[0]-p[0])*e[1] - (q[1]-p[1])*e[0]) / den;
+    return [p[0] + d[0]*s, p[1] + d[1]*s];
+  });
+  FIXED = (P.fixed || []).map(f => ({...f, poly: f.poly ? f.poly.map(p => [+p[0], +p[1]]) : rectPoly(...f.rect)}));
+  DOOR_ZONES = []; WIN_ZONES = [];
+  for (const op of P.openings || []){
+    if (op.type === "door" && op.hinge && op.swing !== "out") DOOR_ZONES.push({poly: sectorBetween(op.hinge, op.leaf, op.closed, op.open), label: op.label || "door"});
+    if (op.type === "window") for (const lf of op.leaves || []) WIN_ZONES.push({poly: sectorBetween(lf.hinge, lf.leaf, lf.closed, lf.open), label: op.label || "window"});
+  }
+}
+function sectorBetween(c, r, a0, a1){
+  let d = ((a1 - a0) % 360 + 540) % 360 - 180;           // shortest way round
+  const p = [[c[0], c[1]]];
+  for (let i = 0; i <= 14; i++){ const a = rad(a0 + d*i/14); p.push([c[0] + r*Math.cos(a), c[1] + r*Math.sin(a)]); }
+  return p;
+}
+const rectPoly = (x0, y0, x1, y1) => [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+
+// ---------------------------------------------------------------- items
+const kindOf = id => CAT[id].kind || "floor";                        // floor | wall | soft
+const isFloor = id => kindOf(id) === "floor";
+function variantOf(id, it = state[id]){ const c = CAT[id]; if (!c.variants) return null; return c.variants.find(v => v.id === it.variant) || c.variants[0]; }
+function dimsOf(id, it = state[id]){
+  const c = CAT[id], v = variantOf(id, it);
+  const w = c.sizable && +it.w ? +it.w : (v && v.w) || c.w, d = c.sizable && +it.d ? +it.d : (v && v.d) || c.d;
+  return {w:+w, d:+d, h: +(c.sizable && it.h) || +(v && v.h) || +c.h || 0};
+}
+function zoneSpec(id, it = state[id]){
+  const c = CAT[id], v = variantOf(id, it);
+  const z = v && "zone" in v ? v.zone : c.zone;
+  if (!z) return null;
+  const key = v ? v.id : "_";
+  const depth = it.zone && +it.zone[key] ? +it.zone[key] : +z.depth;
+  return {...z, depth, key};
+}
+function xf(it, x, y){ const ca = Math.cos(rad(it.rot)), sa = Math.sin(rad(it.rot)); return [it.cx + x*ca - y*sa, it.cy + x*sa + y*ca]; }
+function polyOf(id, it = state[id]){
+  const {w, d} = dimsOf(id, it);
+  if (CAT[id].shape === "circle"){ const p = []; for (let i = 0; i < 20; i++){ const a = i/20*2*Math.PI; p.push([it.cx + w/2*Math.cos(a), it.cy + w/2*Math.sin(a)]); } return p; }
+  return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([x,y]) => xf(it, x, y));
+}
+// a use zone sits in front of the item (front = +y local). "from":"back" starts it at the back (a sofa bed that opens).
+function zoneLocal(id, it = state[id]){
+  const z = zoneSpec(id, it); if (!z) return null;
+  const {w, d} = dimsOf(id, it), pad = +z.pad || 0, inset = +z.inset || 0;
+  const y0 = z.from === "back" ? d/2 : d/2, y1 = z.from === "back" ? -d/2 + z.depth : d/2 + z.depth;
+  if (y1 <= y0 + 0.1) return null;
+  return [[-w/2-pad+inset, y0], [w/2+pad-inset, y0], [w/2+pad-inset, y1], [-w/2-pad+inset, y1]];
+}
+function zoneOf(id, it = state[id]){ if (!showZones) return null; const z = zoneLocal(id, it); return z ? z.map(([x,y]) => xf(it, x, y)) : null; }
+function aabb(poly){ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; for (const [x,y] of poly){ if(x<x0)x0=x; if(y<y0)y0=y; if(x>x1)x1=x; if(y>y1)y1=y; } return {x0,y0,x1,y1}; }
+
+// SAT; true when two convex polygons overlap by more than 0.5 cm
+function overlap(A, B){
+  for (const poly of [A, B]){
+    for (let i = 0; i < poly.length; i++){
+      const [x1,y1] = poly[i], [x2,y2] = poly[(i+1) % poly.length];
+      let nx = y1-y2, ny = x2-x1; const L = Math.hypot(nx, ny); if (!L) continue; nx /= L; ny /= L;
+      let a0=Infinity,a1=-Infinity,b0=Infinity,b1=-Infinity;
+      for (const [x,y] of A){ const v = x*nx+y*ny; if (v<a0) a0=v; if (v>a1) a1=v; }
+      for (const [x,y] of B){ const v = x*nx+y*ny; if (v<b0) b0=v; if (v>b1) b1=v; }
+      if (Math.min(a1,b1) - Math.max(a0,b0) <= 0.5) return false;
+    }
+  }
+  return true;
+}
+function insideRoom(pt){                       // point in the room outline (ray casting), with 0.5 cm tolerance on the edges
+  const O = P.room.outline; let inside = false;
+  for (let i = 0, j = O.length - 1; i < O.length; j = i++){
+    const [xi, yi] = O[i], [xj, yj] = O[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  if (inside) return true;
+  return EDGES.some(e => { const t = Math.max(0, Math.min(e.L, dot([pt[0]-e.a[0], pt[1]-e.a[1]], e.u))); const q = [e.a[0]+e.u[0]*t, e.a[1]+e.u[1]*t]; return Math.hypot(pt[0]-q[0], pt[1]-q[1]) < 0.6; });
+}
+function pipConvex(pt, poly){ let s = 0; for (let i = 0; i < poly.length; i++){ const a = poly[i], b = poly[(i+1)%poly.length]; const c = (b[0]-a[0])*(pt[1]-a[1]) - (b[1]-a[1])*(pt[0]-a[0]); if (Math.abs(c) < 1e-6) continue; if (s === 0) s = Math.sign(c); else if (Math.sign(c) !== s) return false; } return true; }
+function throughWall(poly, tol = 0.5){
+  if (poly.some(p => !insideRoom(p))){
+    // allow a small tolerance: a vertex outside by less than tol is fine
+    return poly.some(p => !insideRoom(p) && EDGES.every(e => { const t = Math.max(0, Math.min(e.L, dot([p[0]-e.a[0], p[1]-e.a[1]], e.u))); const q = [e.a[0]+e.u[0]*t, e.a[1]+e.u[1]*t]; return Math.hypot(p[0]-q[0], p[1]-q[1]) > tol; }));
+  }
+  return P.room.outline.some(v => pipConvex(v, poly) && poly.every(q => Math.hypot(q[0]-v[0], q[1]-v[1]) > tol) && innerStrict(v, poly, tol));
+}
+function innerStrict(v, poly, tol){ for (let i = 0; i < poly.length; i++){ const a = poly[i], b = poly[(i+1)%poly.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if (!L) continue; const dist = Math.abs((b[0]-a[0])*(v[1]-a[1]) - (b[1]-a[1])*(v[0]-a[0])) / L; if (dist < tol) return false; } return true; }
+const fixedHits = (f, id) => { const col = f.collide || "floor"; if (col === "none") return false; if (col === "all") return kindOf(id) !== "soft"; return isFloor(id); };
+const lname = id => (CAT[id].label || CAT[id].name).toLowerCase();
+function tucks(a, b){ return (CAT[a].tucksUnder || []).includes(b) || (CAT[b].tucksUnder || []).includes(a); }
+
+function issues(id){
+  const it = state[id]; if (!it.on) return {level:"off", text:"Not placed"};
+  const Pl = polyOf(id), list = []; let level = "ok";
+  if (throughWall(Pl)){ list.push("through a wall"); level = "bad"; }
+  for (const f of FIXED) if (fixedHits(f, id) && overlap(Pl, f.poly)){ list.push(f.hitText || "hits the " + (f.label || f.name || "fixed element").toLowerCase()); level = "bad"; }
+  if (isFloor(id)) for (const o of Object.keys(state)){
+    if (o === id || !state[o].on || !isFloor(o) || tucks(id, o)) continue;
+    if (overlap(Pl, polyOf(o))){ list.push("hits the " + lname(o)); level = "bad"; }
+  }
+  if (level !== "bad" && kindOf(id) !== "wall"){
+    if (kindOf(id) === "floor" || CAT[id].blocksDoor) for (const z of DOOR_ZONES) if (overlap(Pl, z.poly)){ list.push("in the " + z.label + " swing"); level = "warn"; }
+    if (isFloor(id) && !CAT[id].low) for (const z of WIN_ZONES) if (overlap(Pl, z.poly)){ list.push("in the way of a " + z.label + " leaf"); level = "warn"; }
+    const zi = zoneOf(id), zs = zoneSpec(id);
+    for (const o of Object.keys(state)){
+      if (o === id || !state[o].on || kindOf(o) === "wall") continue;
+      const zo = zoneOf(o);
+      if (zo && isFloor(id) && overlap(Pl, zo)){ list.push(`in the ${lname(o)}'s ${zoneSpec(o).label || "space"}`); level = "warn"; }
+      if (zi && isFloor(o) && overlap(zi, polyOf(o))){ list.push(`${zs.label || "its space"} hits the ${lname(o)}`); level = "warn"; }
+    }
+    if (zi){
+      for (const z of DOOR_ZONES) if (overlap(zi, z.poly)){ list.push(`${zs.label || "its space"} blocks the ${z.label}`); level = "warn"; }
+      if (throughWall(zi, 2)) { list.push(`${zs.label || "its space"} runs into a wall`); level = "warn"; }
+      for (const f of FIXED) if ((f.collide || "floor") !== "none" && overlap(zi, f.poly)){ list.push(`${zs.label || "its space"} hits the ${(f.label || f.name || "fixed element").toLowerCase()}`); level = "warn"; }
+    }
+  }
+  return {level, text: list.length ? list.join(", ") : "Fits"};
+}
+
+// clearances: rays from each side of the selected piece's box
+function obstacles(except){
+  const segs = [], add = (poly, label) => { for (let i = 0; i < poly.length; i++) segs.push([poly[i], poly[(i+1) % poly.length], label]); };
+  add(P.room.outline, "wall");
+  for (const f of FIXED) if ((f.collide || "floor") !== "none") add(f.poly, (f.label || f.name || "fixed").toLowerCase());
+  for (const z of DOOR_ZONES) add(z.poly, z.label + " swing");
+  for (const o of Object.keys(state)) if (o !== except && state[o].on && isFloor(o)) add(polyOf(o), lname(o));
+  return segs;
+}
+function rayHit(ox, oy, dx, dy, segs){
+  let best = {t:Infinity, label:""};
+  for (const [[ax,ay],[bx,by],label] of segs){
+    const ex = bx-ax, ey = by-ay, den = dx*ey - dy*ex; if (Math.abs(den) < 1e-9) continue;
+    const t = ((ax-ox)*ey - (ay-oy)*ex) / den, u = ((ax-ox)*dy - (ay-oy)*dx) / den;
+    if (t > 0.05 && u >= -1e-6 && u <= 1+1e-6 && t < best.t) best = {t, label};
+  }
+  return best;
+}
+const DIRS = () => { const n = P.compass === false ? ["up","down","left","right"] : ["north","south","west","east"]; return [["↑ " + n[0],0,-1],["↓ " + n[1],0,1],["← " + n[2],-1,0],["→ " + n[3],1,0]]; };
+function clearances(id){
+  const b = aabb(polyOf(id)), segs = obstacles(id), out = [];
+  for (const [name, dx, dy] of DIRS()){
+    let best = {t:Infinity}, at = null;
+    for (let k = 0; k <= 8; k++){
+      const f = 0.06 + 0.88*k/8;
+      const ox = dx ? (dx > 0 ? b.x1 : b.x0) : b.x0 + (b.x1-b.x0)*f;
+      const oy = dy ? (dy > 0 ? b.y1 : b.y0) : b.y0 + (b.y1-b.y0)*f;
+      const h = rayHit(ox, oy, dx, dy, segs);
+      if (h.t < best.t){ best = h; at = [ox, oy]; }
+    }
+    if (best.t < Infinity && best.t > 0.6) out.push({name, dx, dy, t:best.t, label:best.label, at});
+  }
+  return out;
+}
+
+// ================================================================ drawing
+const svg = $("plan");
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) if (attrs[k] !== undefined) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let furLayer = null, dimLayer = null;
+
+function edgeNear(a, b){             // the outline edge both points lie on (closest)
+  let best = null;
+  for (const e of EDGES){
+    const da = Math.abs(dot([a[0]-e.a[0], a[1]-e.a[1]], e.n)), db = Math.abs(dot([b[0]-e.a[0], b[1]-e.a[1]], e.n));
+    if (!best || da + db < best.s) best = {e, s: da + db};
+  }
+  return best.e;
+}
+function drawRoom(){
+  svg.replaceChildren(); furLayer = null;
+  const b = aabb(OUTER.concat(P.room.outline));
+  const m = P.room.margin ?? 40;
+  svg.setAttribute("viewBox", `${b.x0 - m} ${b.y0 - m} ${b.x1 - b.x0 + 2*m} ${b.y1 - b.y0 + 2*m}`);
+  const g = el("g", {id:"room"}, svg);
+  el("path", {d:pathOf(OUTER), class:"wall"}, g);
+  el("path", {d:pathOf(P.room.outline), class:"floor"}, g);
+  const clip = el("clipPath", {id:"roomclip"}, g); el("path", {d:pathOf(P.room.outline)}, clip);
+  if (P.room.grid){
+    const gr = el("g", {"clip-path":"url(#roomclip)"}, g), ib = aabb(P.room.outline), s = +P.room.grid;
+    for (let x = Math.ceil(ib.x0 / s) * s; x < ib.x1; x += s) if (x > ib.x0) el("line", {x1:x, y1:ib.y0, x2:x, y2:ib.y1, class:"gridl"}, gr);
+    for (let y = Math.ceil(ib.y0 / s) * s; y < ib.y1; y += s) if (y > ib.y0) el("line", {x1:ib.x0, y1:y, x2:ib.x1, y2:y, class:"gridl"}, gr);
+  }
+  for (const z of DOOR_ZONES.concat(WIN_ZONES)) el("path", {d:pathOf(z.poly), class:"swingzone"}, g);
+  // fixed elements
+  for (const f of FIXED){
+    const st = f.style || "cabinet";
+    if (st === "wall") el("path", {d:pathOf(f.poly), class:"wall"}, g);
+    else if (st === "zone") el("path", {d:pathOf(f.poly), class:"fx-zone"}, g);
+    else {
+      el("path", {d:pathOf(f.poly), class: st === "radiator" ? "fx-radiator" : st === "fixture" ? "fx-fixture" : "fx-cabinet"}, g);
+      if (st === "cabinet" && f.cross !== false && f.poly.length === 4){ const [a, b2, c, d] = f.poly; el("line", {x1:a[0], y1:a[1], x2:c[0], y2:c[1], class:"fx-x"}, g); el("line", {x1:b2[0], y1:b2[1], x2:d[0], y2:d[1], class:"fx-x"}, g); }
+    }
+    if (f.label && f.showLabel !== false){ const c = f.labelAt || centroid(f.poly); text(g, c[0], c[1] + 2, f.label, "middle", f.labelRotate || 0); }
+  }
+  // openings
+  for (const op of P.openings || []){
+    const a = op.from || op.hinge, bb = op.to || (op.hinge && [op.hinge[0] + op.leaf*Math.cos(rad(op.closed)), op.hinge[1] + op.leaf*Math.sin(rad(op.closed))]);
+    if (!a || !bb) continue;
+    const e = edgeNear(a, bb), t = e.t + 1;
+    const quad = [a, bb, [bb[0] - e.n[0]*t, bb[1] - e.n[1]*t], [a[0] - e.n[0]*t, a[1] - e.n[1]*t]];
+    if (op.type === "window"){
+      el("path", {d:pathOf(quad), class:"leaf"}, g);
+      for (const f of [0.45, 0.55]){ const off = e.t * f; el("line", {x1:a[0] - e.n[0]*off, y1:a[1] - e.n[1]*off, x2:bb[0] - e.n[0]*off, y2:bb[1] - e.n[1]*off, class:"glass"}, g); }
+      for (const lf of op.leaves || []){
+        const h = lf.hinge, o = [h[0] + lf.leaf*Math.cos(rad(lf.open)), h[1] + lf.leaf*Math.sin(rad(lf.open))], c = [h[0] + lf.leaf*Math.cos(rad(lf.closed)), h[1] + lf.leaf*Math.sin(rad(lf.closed))];
+        el("line", {x1:h[0], y1:h[1], x2:o[0], y2:o[1], stroke:css("--ink"), "stroke-width":.8}, g);
+        el("path", {d:arcPath(h, lf.leaf, lf.open, lf.closed), class:"swing"}, g);
+      }
+    } else {
+      el("path", {d:pathOf(quad), class:"gap"}, g);
+      if (op.type === "door" && op.hinge && op.swing !== "out"){
+        const h = op.hinge, o = [h[0] + op.leaf*Math.cos(rad(op.open)), h[1] + op.leaf*Math.sin(rad(op.open))];
+        const nx = -Math.sin(rad(op.open)), ny = Math.cos(rad(op.open)), th = 3.5;
+        el("path", {d:pathOf([h, o, [o[0]+nx*th*sideOf(op), o[1]+ny*th*sideOf(op)], [h[0]+nx*th*sideOf(op), h[1]+ny*th*sideOf(op)]]), class:"leaf"}, g);
+        el("path", {d:arcPath(h, op.leaf, op.open, op.closed), class:"swing"}, g);
+      }
+    }
+    if (op.label && op.showLabel !== false){ const mid = [(a[0]+bb[0])/2 - e.n[0]*(e.t + 5), (a[1]+bb[1])/2 - e.n[1]*(e.t + 5)]; const vert = Math.abs(e.u[1]) > Math.abs(e.u[0]); text(g, mid[0], mid[1] + (vert ? 0 : 2), op.label, "middle", vert ? -90 : 0); }
+  }
+  for (const l of P.room.labels || []) text(g, l.at[0], l.at[1], l.text, l.anchor || "middle", l.rotate || 0);
+  for (const d of P.room.dims || []) roomDim(g, d.a, d.b, d.text);
+  if (P.compass !== false){
+    const nx = b.x1 + m*0.55, ny = b.y0 - m*0.55;
+    el("path", {d:`M ${nx} ${ny + 2} l 4.5 12 l -4.5 -3.5 l -4.5 3.5 z`, fill:css("--ink")}, g);
+    const n = el("text", {x:nx, y:ny, class:"lbl", "text-anchor":"middle", "font-weight":"600"}, g); n.textContent = "N";
+  }
+}
+function sideOf(op){ // which side of the open leaf the leaf thickness goes: away from the swing
+  const d = ((op.closed - op.open) % 360 + 540) % 360 - 180; return d > 0 ? -1 : 1;
+}
+function arcPath(c, r, aFrom, aTo){
+  const d = ((aTo - aFrom) % 360 + 540) % 360 - 180;
+  const p0 = [c[0] + r*Math.cos(rad(aFrom)), c[1] + r*Math.sin(rad(aFrom))], p1 = [c[0] + r*Math.cos(rad(aFrom + d)), c[1] + r*Math.sin(rad(aFrom + d))];
+  return `M ${p0[0].toFixed(2)} ${p0[1].toFixed(2)} A ${r} ${r} 0 0 ${d > 0 ? 1 : 0} ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`;
+}
+function centroid(poly){ let x = 0, y = 0; for (const p of poly){ x += p[0]; y += p[1]; } return [x/poly.length, y/poly.length]; }
+function text(g, x, y, s, anchor = "middle", rot = 0, cls = "lbl"){ const e = el("text", {x, y, class:cls, "text-anchor":anchor, transform: rot ? `rotate(${rot} ${x} ${y})` : undefined}, g); e.textContent = s; return e; }
+function roomDim(g, a, b, s){
+  const [x1,y1] = a, [x2,y2] = b, L = Math.hypot(x2-x1, y2-y1), ux = (x2-x1)/L, uy = (y2-y1)/L;
+  el("line", {x1, y1, x2, y2, class:"rdim"}, g);
+  for (const [x,y] of [a, b]) el("line", {x1:x-uy*3, y1:y+ux*3, x2:x+uy*3, y2:y-ux*3, class:"rdim"}, g);
+  const mx = (x1+x2)/2, my = (y1+y2)/2, vert = Math.abs(uy) > Math.abs(ux);
+  text(g, vert ? mx-3 : mx, vert ? my : my-3, s ?? fmt(L), "middle", vert ? -90 : 0, "rdimt");
+}
+
+function drawDetail(g, id, w, d){
+  const c = CAT[id], hw = w/2, hd = d/2, det = c.detail;
+  const R = (x, y, ww, hh, extra = {}) => el("rect", {x, y, width:ww, height:hh, class:"det", ...extra}, g);
+  if (det === "bed"){
+    R(-hw+2, -hd+4, w-4, d-6); const pl = (w-18)/2;
+    R(-hw+6, -hd+9, pl, Math.min(40, d/4), {rx:5}); R(-hw+12+pl, -hd+9, pl, Math.min(40, d/4), {rx:5});
+    el("line", {x1:-hw+2, y1:-hd+Math.min(66, d/3), x2:hw-2, y2:-hd+Math.min(66, d/3), class:"det", "stroke-dasharray":"3 2"}, g);
+  } else if (det === "sofa"){
+    const a = Math.min(18, w/8); R(-hw, -hd, a, d); R(hw-a, -hd, a, d); R(-hw, -hd, w, Math.min(22, d/4));
+  } else if (det === "shelf"){
+    el("line", {x1:-hw, y1:0, x2:hw, y2:0, class:"det", "stroke-dasharray":"2 1.5"}, g);
+  } else if (det === "desk"){
+    el("path", {d:`M ${-Math.min(50, hw-5)} ${-hd+Math.min(16, d/3)} L 0 ${-hd+Math.min(28, d/2)} L ${Math.min(50, hw-5)} ${-hd+Math.min(16, d/3)}`, class:"det"}, g);
+  } else if (det === "frame"){
+    el("line", {x1:-hw, y1:hd, x2:hw, y2:hd, class:"det", "stroke-width":1.6}, g);
+  } else if (det === "chair"){
+    R(-Math.min(23.5, hw*0.7), -Math.min(22, hw*0.65), Math.min(47, w*0.7), Math.min(44, w*0.65), {rx:4});
+  } else if (det === "cabinet"){
+    el("line", {x1:0, y1:-hd+4, x2:0, y2:hd, class:"det", "stroke-dasharray":"2 1.5"}, g);
+  } else if (det === "dot"){
+    el("circle", {cx:0, cy:0, r:Math.min(4, w/6), class:"det"}, g);
+  } else if (det && det.startsWith("slots:")){
+    const n = Math.max(1, +det.split(":")[1] || 1), sw = w / n;
+    for (let k = 0; k < n; k++) R(-hw + k*sw + sw*0.18, -hd, sw*0.64, d);
+  } else if (det === "inset"){
+    R(-hw*0.5, -hd+Math.min(6, d/5), w*0.5, d - 2*Math.min(6, d/5), {"stroke-dasharray":"2 1.5"});
+  }
+}
+function drawFurniture(){
+  if (!furLayer){ furLayer = el("g", {id:"fur"}, svg); dimLayer = el("g", {id:"dims"}, svg); }
+  furLayer.replaceChildren(); dimLayer.replaceChildren();
+  for (const id of ORDER){
+    const it = state[id]; if (!it.on) continue;
+    const c = CAT[id], iss = issues(id), {w, d, h} = dimsOf(id), k = kindOf(id);
+    const g = el("g", {class:`fur ${k}` + (id === selected ? " sel" : "") + (iss.level === "bad" ? " bad" : ""), "data-id":id,
+      transform:`translate(${it.cx} ${it.cy}) rotate(${it.rot})`, style:`--c:${c.color || "#5b6b8a"}`, tabindex:"0", role:"button", "aria-label":c.name}, furLayer);
+    const zl = showZones && zoneLocal(id);
+    if (zl){
+      const zs = zoneSpec(id);
+      el("path", {d:pathOf(zl), class:"zone"}, g);
+      const far = zl[2][1], zt = el("text", {x:0, y: far - 4, class:"zonelbl"}, g);
+      zt.textContent = (zs.label || "space") + " · " + fmt(zs.depth);
+    }
+    if (c.shape === "circle") el("circle", {cx:0, cy:0, r:w/2, class:"body"}, g);
+    else {
+      el("rect", {x:-w/2, y:-d/2, width:w, height:d, class:"body"}, g);
+      if (c.back && k !== "wall") el("rect", {x:-w/2, y:-d/2, width:w, height:Math.min(4, d/3), class:"back"}, g);
+    }
+    drawDetail(g, id, w, d);
+    el("rect", {x:-w/2-4, y:-d/2-4, width:w+8, height:d+8, class:"hit"}, g);
+    const v = variantOf(id), short = c.short || (v && v.short) || (v ? v.name : c.name);
+    if (c.showLabel !== false && short){
+      const t = el("text", {x:it.cx, y:it.cy + 3, class:"furlbl"}, furLayer); t.textContent = short;
+      if (c.shape !== "circle"){ const s = el("text", {x:it.cx, y:it.cy + 12, class:"furlbl small"}, furLayer); s.textContent = c.frontHeight ? `${fmt(w)} × ${fmt(h)} h` : `${fmt(w)} × ${fmt(d)}`; }
+    }
+  }
+  if (selected && state[selected] && state[selected].on){
+    const b = aabb(polyOf(selected));
+    el("rect", {x:b.x0, y:b.y0, width:b.x1-b.x0, height:b.y1-b.y0, class:"selbox"}, dimLayer);
+    for (const c of clearances(selected)){
+      const [ox, oy] = c.at, ex = ox + c.dx*c.t, ey = oy + c.dy*c.t;
+      el("line", {x1:ox, y1:oy, x2:ex, y2:ey, class:"cdim"}, dimLayer);
+      for (const [x, y] of [[ox,oy],[ex,ey]]) el("line", c.dx ? {x1:x, y1:y-3, x2:x, y2:y+3, class:"cdim"} : {x1:x-3, y1:y, x2:x+3, y2:y, class:"cdim"}, dimLayer);
+      const mx = (ox+ex)/2, my = (oy+ey)/2;
+      const t = el("text", {x: c.dx ? mx : mx+3, y: c.dx ? my-3 : my+3, class:"cdimt", "text-anchor": c.dx ? "middle" : "start"}, dimLayer);
+      t.textContent = fmt(c.t);
+    }
+  }
+}
+
+// ================================================================ side panel
+const money = v => v == null ? "–" : (+v).toLocaleString(P.locale || "fr-FR") + " " + (P.currency || "€");
+function sizeText(id){
+  const c = CAT[id], it = state[id], {w, d, h} = dimsOf(id), v = variantOf(id);
+  if (v) return `${v.name} · ${fmt(w)} × ${fmt(d)}`;
+  if (c.size && !c.sizable) return c.size;
+  return c.frontHeight ? `${fmt(w)} wide × ${fmt(h)} high` : `${fmt(w)} × ${fmt(d)}` + (h && c.sizable ? ` · ${fmt(h)} high` : "");
+}
+function renderVariants(){
+  const box = $("variants"); box.replaceChildren();
+  const c = CAT[selected]; $("varBox").hidden = !c || !c.variants;
+  if (!c || !c.variants) return;
+  const curV = variantOf(selected);
+  for (const v of c.variants){
+    const row = document.createElement("div"); row.className = "variant" + (v === curV ? " sel" : "");
+    row.setAttribute("role", "radio"); row.setAttribute("aria-checked", v === curV ? "true" : "false"); row.tabIndex = 0;
+    const rb = document.createElement("input"); rb.type = "radio"; rb.name = "variant"; rb.checked = v === curV; rb.tabIndex = -1; rb.id = "var-" + v.id;
+    const nm = document.createElement("div"); const a = document.createElement("span"); a.className = "nm"; a.textContent = v.name;
+    const s = document.createElement("span"); s.className = "sz";
+    const vw = v.w || c.w, vd = v.d || c.d, z = "zone" in v ? v.zone : c.zone;
+    const zd = z ? (state[selected].zone && +state[selected].zone[v.id]) || z.depth : null;
+    s.textContent = `${vw} × ${vd}` + (z ? ` · ${z.label || "zone"} ${zd}` + (z.confirmed ? " (confirmed)" : "") : "") + (v.note ? " · " + v.note : "");
+    nm.append(a, s);
+    const pr = document.createElement("span"); pr.className = "pr"; pr.textContent = "price" in v ? money(v.price) : "";
+    row.append(rb, nm, pr);
+    const pick = () => setVariant(selected, v.id);
+    row.addEventListener("click", pick);
+    row.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); pick(); } });
+    box.appendChild(row);
+  }
+}
+function setVariant(id, vid){
+  const it = state[id], old = dimsOf(id), back = xf(it, 0, -old.d/2);
+  it.variant = vid; it.on = true; selected = id;
+  const nd = dimsOf(id), nb = xf(it, 0, -nd.d/2); it.cx += back[0] - nb[0]; it.cy += back[1] - nb[1];   // keep the back where it was
+  if (snapOn) snap(id);
+  changed();
+}
+function renderPanel(){
+  const itemsEl = $("items"); itemsEl.replaceChildren();
+  for (const id of Object.keys(CAT)){
+    const c = CAT[id], it = state[id], iss = issues(id);
+    const row = document.createElement("div"); row.className = "item" + (id === selected ? " sel" : ""); row.dataset.id = id;
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "on-" + id; cb.checked = it.on; cb.title = "Place in the room";
+    cb.addEventListener("click", e => { e.stopPropagation(); it.on = cb.checked; if (it.on) selected = id; changed(); });
+    const nm = document.createElement("div");
+    const a = document.createElement("span"); a.className = "nm"; const sw = document.createElement("span"); sw.className = "swatch"; sw.style.background = c.color || "#5b6b8a"; a.append(sw, c.name);
+    const s = document.createElement("span"); s.className = "sz"; s.textContent = sizeText(id); nm.append(a, s);
+    const pill = document.createElement("span"); pill.className = "pill " + iss.level; pill.title = iss.text;
+    pill.textContent = iss.level === "ok" ? "Fits" : iss.level === "off" ? "Off" : iss.level === "warn" ? "Tight" : "Clash";
+    row.append(cb, nm, pill);
+    row.addEventListener("click", () => { selected = id; if (!it.on) it.on = true; changed(); });
+    itemsEl.appendChild(row);
+  }
+  const ids = Object.keys(CAT), placed = ids.filter(k => state[k].on).length, bad = ids.filter(k => issues(k).level === "bad").length;
+  $("equipCnt").textContent = `${placed} placed` + (bad ? ` · ${bad} clash` : "");
+  if (!selected || !CAT[selected]) selected = ids[0];
+  const it = state[selected], c = CAT[selected];
+  $("selTitle").textContent = c.name;
+  renderVariants();
+  for (const [k, f] of [["fx","cx"],["fy","cy"],["fr","rot"]]){ const inp = $(k); if (document.activeElement !== inp) inp.value = fmt(it[f]); inp.disabled = !it.on; }
+  $("sizeBox").hidden = !c.sizable;
+  if (c.sizable){ const dm = dimsOf(selected); for (const [k, v] of [["fw", dm.w], ["fd", dm.d], ["fh", dm.h]]){ const inp = $(k); if (document.activeElement !== inp) inp.value = v ? fmt(v) : ""; } }
+  const zs = zoneSpec(selected); $("zoneBox").hidden = !zs;
+  if (zs){ $("fzLbl").firstChild.textContent = (zs.label || "Zone") .replace(/^./, m => m.toUpperCase()) + " depth"; const inp = $("fz"); if (document.activeElement !== inp) inp.value = fmt(zs.depth); }
+  const dl = $("clear"); dl.replaceChildren();
+  const add = (k, v) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); };
+  if (it.on){
+    add("Status", issues(selected).text);
+    const v = variantOf(selected); if (v && "price" in v) add("Price", money(v.price)); else if ("price" in c) add("Price", money(c.price));
+    const zw = zoneOf(selected);
+    if (zw){
+      const ca = Math.cos(rad(it.rot)), sa = Math.sin(rad(it.rot)), dir = [-sa, ca], zl = zoneLocal(selected);
+      const mid = xf(it, 0, zl[2][1]), hh = rayHit(mid[0], mid[1], dir[0], dir[1], obstacles(selected));
+      if (hh.t < Infinity) add(`Free past the ${zs.label || "zone"}`, fmt(hh.t) + " cm (" + hh.label + ")");
+    }
+    for (const cc of clearances(selected)) add(`${cc.name} → ${cc.label}`, fmt(cc.t) + " cm");
+  } else add("Status", "Not in the room. Tick it in Furniture to place it.");
+  ["rotL","rotR","rotF","align","hide"].forEach(b => $(b).disabled = !it.on);
+  $("axisNote").textContent = P.axisNote || "x runs right from the origin, y runs down, to the piece's centre. Rotation 0 = back facing up. Click a piece on the plan or in Furniture to select it.";
+}
+function changed(){ drawFurniture(); renderPanel(); saveLocal(); renderSaved(); }
+
+// ================================================================ interaction
+function toPlan(evt){ const p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+let drag = null;
+svg.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".fur"); if (!g) return;
+  const id = g.dataset.id; selected = id;
+  const p = toPlan(e); drag = {id, dx: p.x - state[id].cx, dy: p.y - state[id].cy};
+  svg.setPointerCapture(e.pointerId); g.classList.add("drag"); e.preventDefault();
+  changed();
+});
+svg.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const p = toPlan(e), it = state[drag.id];
+  it.cx = Math.round(p.x - drag.dx); it.cy = Math.round(p.y - drag.dy);
+  if (snapOn && !e.altKey) snap(drag.id);
+  drawFurniture(); renderPanel();
+});
+const endDrag = () => { if (drag){ drag = null; changed(); } };
+svg.addEventListener("pointerup", endDrag); svg.addEventListener("pointercancel", endDrag);
+svg.addEventListener("dblclick", e => { const g = e.target.closest(".fur"); if (g){ selected = g.dataset.id; rotate(90); } });
+
+function wallGap(poly, e){ return Math.min(...poly.map(v => dot([v[0]-e.a[0], v[1]-e.a[1]], e.n))); }
+function spans(poly, e){ const ts = poly.map(v => dot([v[0]-e.a[0], v[1]-e.a[1]], e.u)); return Math.max(...ts) > 0.5 && Math.min(...ts) < e.L - 0.5; }
+function alignToWall(id, T){
+  // Against a wall that isn't square to the plan (a slanted wall), turn the item so its side lies flat on it.
+  // Only the closest wall within T, and only when the item is already within 10° of it (a deliberate angle stays).
+  const it = state[id]; if (CAT[id].shape === "circle") return;
+  let best = null;
+  for (const e of EDGES){
+    const poly = polyOf(id); if (!spans(poly, e)) continue;
+    const gap = wallGap(poly, e); if (Math.abs(gap) >= T) continue;
+    if (!best || Math.abs(gap) < Math.abs(best.gap)) best = {e, gap};
+  }
+  if (!best) return;
+  const w = Math.atan2(best.e.u[1], best.e.u[0]) * 180 / Math.PI;
+  const dlt = ((((it.rot - w) % 90) + 135) % 90) - 45;            // item side vs wall, in [-45, 45)
+  if (Math.abs(dlt) < 0.05 || Math.abs(dlt) > 10) return;
+  it.rot = Math.round((((it.rot - dlt) % 360) + 360) % 360 * 10) / 10;
+}
+function snap(id){
+  const it = state[id], T = 7;
+  alignToWall(id, T);
+  let onX = false, onY = false;                                   // pushed against a wall: other items' edges don't pull it off
+  for (const e of EDGES){
+    const poly = polyOf(id); if (!spans(poly, e)) continue;
+    const gap = wallGap(poly, e);
+    if (Math.abs(gap) < T){
+      it.cx = Math.round((it.cx - e.n[0]*gap) * 10) / 10; it.cy = Math.round((it.cy - e.n[1]*gap) * 10) / 10;
+      if (Math.abs(e.n[0]) > 0.5) onX = true; else onY = true;
+    }
+  }
+  const b = aabb(polyOf(id)), xs = [], ys = [];
+  for (const f of FIXED){ if ((f.collide || "floor") === "none" && f.style !== "wall") continue; const fb = aabb(f.poly); xs.push(fb.x0, fb.x1); ys.push(fb.y0, fb.y1); }
+  if (isFloor(id)) for (const o of Object.keys(state)){ if (o === id || !state[o].on || !isFloor(o)) continue; const ob = aabb(polyOf(o)); xs.push(ob.x0, ob.x1); ys.push(ob.y0, ob.y1); }
+  let bx = null; for (const t of xs) for (const v of [b.x0, b.x1]) if (Math.abs(v - t) < 5 && (bx === null || Math.abs(v - t) < Math.abs(bx))) bx = t - v;
+  let by = null; for (const t of ys) for (const v of [b.y0, b.y1]) if (Math.abs(v - t) < 5 && (by === null || Math.abs(v - t) < Math.abs(by))) by = t - v;
+  if (bx !== null && !onX) it.cx = Math.round((it.cx + bx) * 10) / 10;
+  if (by !== null && !onY) it.cy = Math.round((it.cy + by) * 10) / 10;
+}
+function rotate(deg){
+  const it = state[selected]; if (!it.on) return;
+  it.rot = Math.round((((it.rot + deg) % 360 + 360) % 360) * 10) / 10;
+  if (snapOn) snap(selected);
+  changed();
+}
+function backToWall(){
+  const it = state[selected]; if (!it.on) return;
+  let best = null;
+  for (const e of EDGES){ const poly = polyOf(selected); const c = [it.cx, it.cy], dist = dot([c[0]-e.a[0], c[1]-e.a[1]], e.n); const t = dot([c[0]-e.a[0], c[1]-e.a[1]], e.u); if (t < -20 || t > e.L + 20) continue; if (!best || dist < best.dist) best = {dist, e}; }
+  if (!best) return;
+  const o = [-best.e.n[0], -best.e.n[1]];
+  it.rot = Math.round(((Math.atan2(o[0], -o[1]) * 180 / Math.PI + 360) % 360) * 10) / 10;
+  const g2 = wallGap(polyOf(selected), best.e);
+  it.cx = Math.round((it.cx - best.e.n[0]*g2) * 10) / 10; it.cy = Math.round((it.cy - best.e.n[1]*g2) * 10) / 10;
+  changed();
+}
+$("rotL").onclick = () => rotate(-90);
+$("rotR").onclick = () => rotate(90);
+$("rotF").onclick = () => rotate(15);
+$("align").onclick = backToWall;
+$("hide").onclick = () => { state[selected].on = false; changed(); };
+$("snap").onchange = e => { snapOn = e.target.checked; };
+$("showZones").onchange = e => { showZones = e.target.checked; changed(); };
+document.addEventListener("keydown", e => {
+  if (!P || (e.target && e.target.closest && e.target.closest("input,textarea,select,dialog"))) return;
+  if (e.ctrlKey || e.metaKey) return;
+  const it = state[selected]; if (!it || !it.on) return;
+  const step = e.shiftKey ? 10 : 1; let used = true;
+  if (e.key === "ArrowLeft") it.cx -= step; else if (e.key === "ArrowRight") it.cx += step;
+  else if (e.key === "ArrowUp") it.cy -= step; else if (e.key === "ArrowDown") it.cy += step;
+  else if (e.key.toLowerCase() === "e"){ rotate(e.shiftKey ? 15 : 90); return; }
+  else if (e.key.toLowerCase() === "q"){ rotate(e.shiftKey ? -15 : -90); return; }
+  else if (e.key.toLowerCase() === "w"){ backToWall(); return; }
+  else if (e.key === "Delete" || e.key === "Backspace") it.on = false;
+  else used = false;
+  if (used){ e.preventDefault(); changed(); }
+});
+for (const [k, f] of [["fx","cx"],["fy","cy"],["fr","rot"]]){
+  $(k).addEventListener("change", e => {
+    const v = parseFloat(e.target.value); if (!isFinite(v)) return;
+    state[selected][f] = f === "rot" ? ((v % 360) + 360) % 360 : v; changed();
+  });
+}
+for (const [k, f] of [["fw","w"],["fd","d"],["fh","h"]]){         // resizing keeps the back where it is
+  $(k).addEventListener("change", e => {
+    const v = parseFloat(e.target.value); if (!isFinite(v) || v <= 0 || !CAT[selected].sizable) return;
+    const it = state[selected], old = dimsOf(selected), back = xf(it, 0, -old.d/2);
+    it[f] = Math.round(v * 10) / 10;
+    if (f === "d"){ const nb = xf(it, 0, -it.d/2); it.cx += back[0] - nb[0]; it.cy += back[1] - nb[1]; }
+    if (snapOn) snap(selected);
+    changed();
+  });
+}
+$("fz").addEventListener("change", e => {
+  const v = parseFloat(e.target.value), zs = zoneSpec(selected); if (!isFinite(v) || v < 0 || !zs) return;
+  const it = state[selected]; it.zone = {...(it.zone || {}), [zs.key]: Math.round(v)}; changed();
+});
+
+// ================================================================ state <-> layout JSON
+function blankState(){
+  const s = {};
+  for (const [id, c] of Object.entries(CAT)){
+    const st = c.start || {};
+    s[id] = {cx: +st.cx || centroid(P.room.outline)[0], cy: +st.cy || centroid(P.room.outline)[1], rot: +st.rot || 0, on: !!st.on};
+    if (c.sizable){ s[id].w = +st.w || +c.w; s[id].d = +st.d || +c.d; if (c.h) s[id].h = +st.h || +c.h; }
+    if (c.variants) s[id].variant = st.variant || c.variants[0].id;
+  }
+  return s;
+}
+function layoutJson(name){
+  const items = {}, top = {};
+  for (const id of Object.keys(CAT)){
+    const it = state[id], c = CAT[id], dm = dimsOf(id), v = variantOf(id), zs = zoneSpec(id);
+    const o = {type: c.type || id, on: it.on, cx: it.cx, cy: it.cy, rot: it.rot, w: dm.w, d: dm.d};
+    if (dm.h && (c.sizable || c.h)) o.h = dm.h;
+    if (v){ o.variant = v.id; Object.assign(o, v.flags || {}); if ("price" in v) o.price = v.price; if (c.variantKey) top[c.variantKey] = v.id; if (c.variantField) o[c.variantField] = v.id; }
+    if (zs){ o.zone_depth = zs.depth; if (c.zoneField) o[c.zoneField] = zs.depth; }
+    items[id] = o;
+  }
+  return {project: P.id, name, units: P.units || "cm", origin: P.origin || "x right, y down; cx/cy = centre; rot = degrees clockwise, 0 = back facing up", ...top, items};
+}
+function applySaved(s){
+  const fresh = blankState();
+  for (const id of Object.keys(CAT)){
+    const i = s.items && s.items[id], c = CAT[id];
+    if (!i){ state[id] = c.keepIfMissing === false ? {...fresh[id], on:false} : fresh[id]; continue; }
+    const o = {cx:+i.cx, cy:+i.cy, rot:+i.rot || 0, on:!!i.on};
+    if (c.sizable){ o.w = +i.w || +c.w; o.d = +i.d || +c.d; if (c.h || i.h) o.h = +i.h || +c.h; }
+    if (c.variants){
+      let vid = i.variant || (c.variantField && i[c.variantField]) || (c.variantKey && s[c.variantKey]);
+      if (!c.variants.some(v => v.id === vid)){ const byFlags = c.variants.find(v => v.flags && Object.entries(v.flags).every(([k, val]) => i[k] === val)); vid = byFlags ? byFlags.id : c.variants.find(v => !v.flags || Object.entries(v.flags).every(([k, val]) => !i[k] === !val))?.id || c.variants[0].id; }
+      o.variant = vid;
+    }
+    const zd = +i.zone_depth || (c.zoneField && +i[c.zoneField]);
+    if (zd){ const vk = o.variant || "_"; const v = c.variants && c.variants.find(x => x.id === vk); const z = v && "zone" in v ? v.zone : c.zone; if (z && !z.confirmed && zd !== +z.depth) o.zone = {[vk]: zd}; }
+    state[id] = o;
+  }
+}
+function snapState(){
+  const o = {};
+  for (const id of Object.keys(CAT)){
+    const it = state[id];
+    o[id] = it.on ? [1, +(+it.cx).toFixed(1), +(+it.cy).toFixed(1), +(+it.rot).toFixed(1), it.variant || "", CAT[id].sizable ? [+it.w || 0, +it.d || 0, +it.h || 0] : 0, it.zone ? JSON.stringify(it.zone) : ""] : [0];
+  }
+  return JSON.stringify(o);
+}
+function snapOfSaved(s){ const keep = JSON.stringify(state); applySaved(s); const b = snapState(); state = JSON.parse(keep); return b; }
+const isDirty = () => !currentId || snapState() !== baseline;
+
+// ================================================================ storage (artifact db when available, else this browser)
+const LS_CUR = "floor-current-", LS_SAVED = "floor-saved", LS_PROJ = "floor-projects", LS_LAST = "floor-last-project";
+let db = null, allSaved = [], saved = [], firstSnap = true, pending = null, nameMode = null, myProjects = [], builtIn = [];
+const ls = {get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
+function saveLocal(){ if (P) ls.set(LS_CUR + P.id, {state, selected, currentId, baseline}); }
+function loadLocal(){
+  const s = ls.get(LS_CUR + P.id, null); if (!s || !s.state) return false;
+  for (const id of Object.keys(CAT)) if (s.state[id]) state[id] = s.state[id];
+  if (CAT[s.selected]) selected = s.selected;
+  if (s.currentId){ currentId = s.currentId; baseline = s.baseline || null; }
+  return true;
+}
+
+const toastEl = $("toast"); let toastT;
+function toast(s){ toastEl.textContent = s; toastEl.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), 2200); }
+
+function renderSaved(){
+  if (!P) return;
+  const savedEl = $("saved"); savedEl.replaceChildren();
+  const dirty = isDirty();
+  for (const s of saved){
+    const row = document.createElement("div"); row.className = "s" + (s.id === currentId ? " cur" : "");
+    row.setAttribute("role", "option"); row.setAttribute("aria-selected", s.id === currentId ? "true" : "false"); row.tabIndex = 0;
+    const n = document.createElement("div"); n.className = "n"; n.textContent = s.name;
+    const t = document.createElement("span"); t.className = "t"; t.textContent = s.savedAt ? new Date(s.savedAt).toLocaleString() : ""; n.appendChild(t); row.appendChild(n);
+    if (s.id === currentId && dirty){ const b = document.createElement("span"); b.className = "dirty"; b.textContent = "unsaved changes"; row.appendChild(b); }
+    const pick = () => askSwitch(s);
+    row.addEventListener("click", pick);
+    row.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); pick(); } });
+    savedEl.appendChild(row);
+  }
+  const cur = saved.find(x => x.id === currentId), line = $("curLine"); line.replaceChildren();
+  if (cur){ line.append("Editing "); const b = document.createElement("b"); b.textContent = cur.name; line.append(b, dirty ? " · not saved yet" : " · saved"); }
+  else line.append(saved.length ? "Not a saved layout yet: use Save as new." : "Arrange the room, then Save as new.");
+  $("saveBtn").disabled = !!cur && !dirty;
+  $("saveBtn").textContent = cur ? "Save" : "Save…";
+  $("renBtn").disabled = !cur; $("delBtn").disabled = !cur;
+}
+function loadLayout(s){ applySaved(s); currentId = s.id; baseline = snapState(); hideBars(); changed(); toast(s.name + " loaded"); }
+function askSwitch(s){
+  if (s.id === currentId && !isDirty()) return;
+  if (!isDirty()){ loadLayout(s); return; }
+  pending = s;
+  const cur = saved.find(x => x.id === currentId);
+  $("switchText").textContent = s.id === currentId ? "Go back to the saved version of " + s.name + "?" : (cur ? cur.name + " has unsaved changes." : "This room isn't saved.") + " Switch to " + s.name + "?";
+  $("swSave").hidden = s.id === currentId;
+  $("swSave").textContent = cur ? "Save " + cur.name + ", then switch" : "Save as new, then switch";
+  $("switchBar").hidden = false; $("nameRow").hidden = true;
+}
+function hideBars(){ $("switchBar").hidden = true; $("nameRow").hidden = true; pending = null; nameMode = null; }
+$("swCancel").onclick = () => hideBars();
+$("swDiscard").onclick = () => { const s = pending; hideBars(); if (s) loadLayout(s); };
+$("swSave").onclick = async () => { const s = pending; if (!currentId){ openName("new", "", s); return; } if (await saveCurrent()){ hideBars(); if (s) loadLayout(s); } };
+
+function slug(name){
+  let id = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || ("l" + Date.now());
+  id = P.id + "--" + id;
+  let k = id, i = 2; while (allSaved.some(x => x.id === k)) k = id + "-" + i++;
+  return k;
+}
+async function write(id, body, merge){
+  if (db){
+    try { merge ? await db.doc("layouts/" + id).update(body) : await db.doc("layouts/" + id).set(body); return true; }
+    catch (e){ toast(e.code === "invalid_argument" ? "You can view layouts but not change them here." : "Couldn't save: " + (e.code || e.message || "error")); return false; }
+  }
+  const i = allSaved.findIndex(x => x.id === id);
+  if (merge){ if (i >= 0) Object.assign(allSaved[i], body); }
+  else if (i >= 0) allSaved[i] = {id, ...body}; else allSaved.unshift({id, ...body});
+  ls.set(LS_SAVED, allSaved); filterSaved();
+  return true;
+}
+async function saveCurrent(){
+  const cur = saved.find(x => x.id === currentId); if (!cur) return false;
+  const ok = await write(cur.id, {...layoutJson(cur.name), savedAt: new Date().toISOString()});
+  if (ok){ baseline = snapState(); saveLocal(); renderSaved(); toast("Saved: " + cur.name); }
+  return ok;
+}
+async function saveNew(name){
+  const id = slug(name);
+  const ok = await write(id, {...layoutJson(name), savedAt: new Date().toISOString()});
+  if (ok){ currentId = id; baseline = snapState(); saveLocal(); renderSaved(); toast("Saved: " + name); }
+  return ok;
+}
+function openName(mode, value, then){ nameMode = {mode, then}; $("switchBar").hidden = true; $("nameRow").hidden = false; const inp = $("saveName"); inp.value = value; inp.focus(); inp.select(); }
+$("saveBtn").onclick = () => { if (currentId && saved.some(x => x.id === currentId)) saveCurrent(); else openName("new", ""); };
+$("saveAsBtn").onclick = () => { const cur = saved.find(x => x.id === currentId); openName("new", cur ? cur.name + " copy" : ""); };
+$("renBtn").onclick = () => { const cur = saved.find(x => x.id === currentId); if (cur) openName("rename", cur.name); };
+$("nameCancel").onclick = () => hideBars();
+async function nameCommit(){
+  const name = $("saveName").value.trim(); if (!name || !nameMode) return;
+  const {mode, then} = nameMode;
+  if (mode === "rename"){
+    const cur = saved.find(x => x.id === currentId);
+    if (cur && name !== cur.name && await write(cur.id, {name}, true)){ cur.name = name; toast("Renamed: " + name); }
+    hideBars(); renderSaved(); return;
+  }
+  if (await saveNew(name)){ hideBars(); if (then) loadLayout(then); }
+}
+$("nameOk").onclick = nameCommit;
+$("saveName").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); nameCommit(); } else if (e.key === "Escape"){ e.preventDefault(); hideBars(); } });
+$("delBtn").onclick = async () => {
+  const b = $("delBtn"), cur = saved.find(x => x.id === currentId); if (!cur) return;
+  if (b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Delete " + cur.name + "?"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Delete"; }, 3500); return; }
+  b.dataset.armed = ""; b.textContent = "Delete";
+  if (db){ try { await db.doc("layouts/" + cur.id).delete(); } catch (e){ toast("Couldn't delete: " + (e.code || "error")); return; } }
+  else { allSaved = allSaved.filter(x => x.id !== cur.id); ls.set(LS_SAVED, allSaved); filterSaved(); }
+  currentId = null; baseline = null; saveLocal(); renderSaved(); toast("Deleted: " + cur.name + " (the room stays as it is)");
+};
+async function copyText(s, what){ try { await navigator.clipboard.writeText(s); toast(what + " copied"); } catch { toast("Copy is blocked here: use Download."); } }
+async function download(name, text){
+  // inside claude.ai a page offers files through the downloads capability (the viewer confirms); elsewhere a plain link
+  const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
+  if (dl){
+    try { await dl.save({filename: name, data: new Blob([text], {type:"application/json"})}); toast("Saved " + name); }
+    catch (e){ toast(e && e.code === "declined" ? "Download cancelled" : "Couldn't save the file (" + ((e && e.code) || "error") + "): use Copy."); }
+    return;
+  }
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type:"application/json"})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); toast("Downloading " + name); }
+  catch { toast("Download is blocked here: use Copy."); }
+}
+const curName = () => (saved.find(x => x.id === currentId) || {}).name || "current";
+$("copyJson").onclick = () => copyText(JSON.stringify(layoutJson(curName()), null, 1), "Layout");
+$("dlJson").onclick = () => download(`${P.id}-${slug(curName()).split("--")[1] || "layout"}.json`, JSON.stringify(layoutJson(curName()), null, 1));
+
+function filterSaved(){
+  saved = allSaved.filter(s => (s.project || "") === P.id).sort((a, b) => (b.savedAt || "").localeCompare(a.savedAt || ""));
+}
+function onSaved(){
+  if (!P) return;
+  filterSaved();
+  if (firstSnap){
+    firstSnap = false;
+    const cur = saved.find(x => x.id === currentId);
+    if (cur){
+      const fresh = snapOfSaved(cur);
+      if (!baseline || snapState() === baseline){ applySaved(cur); baseline = fresh; changed(); }    // no local edits: take the saved copy
+      else baseline = fresh;                                                                           // keep the unsaved edits
+    } else if (saved.length && !hadLocal){ storeNote(); loadLayout(saved[0]); return; }
+  }
+  if (currentId && !saved.some(x => x.id === currentId)){ currentId = null; baseline = null; }
+  storeNote(); renderSaved();
+}
+function storeNote(){
+  $("storeNote").textContent = saved.length ? (db ? "Click a layout to open it. Layouts are shared with Claude, for the 3D model." : "Click a layout to open it. Layouts are kept in this browser: use Download to keep a file.") :
+    "No saved layouts yet. Arrange the room and press Save.";
+}
+let storeReady = false;
+async function initStore(){
+  let timer = setTimeout(() => { $("storeNote").textContent = "Saved layouts can't be reached yet."; }, 10000);
+  db = window.claude && window.claude.use ? await window.claude.use("db").catch(() => null) : null;
+  if (!db){
+    clearTimeout(timer);
+    allSaved = ls.get(LS_SAVED, []); myProjects = ls.get(LS_PROJ, []);
+    storeReady = true; return;
+  }
+  await new Promise(resolve => {
+    let got = 0; const done = () => { if (++got === 2){ clearTimeout(timer); resolve(); } };
+    db.collection("layouts").onSnapshot(snapS => { allSaved = snapS.docs.map(d => ({id: d.id, ...d.data()})); if (storeReady) onSaved(); else done(); },
+      err => { $("storeNote").textContent = "Saved layouts are unavailable (" + err.code + ")."; done(); });
+    db.collection("projects").onSnapshot(snapS => { myProjects = snapS.docs.map(d => ({...d.data(), id: d.id})); if (storeReady) fillProjects(); else done(); },
+      () => done());
+  });
+  storeReady = true;
+}
+
+// ================================================================ projects
+let hadLocal = false;
+async function loadBuiltIn(){
+  // projects/index.json ships with the repo; projects/local/index.json (optional, not committed) adds your own rooms
+  const read = (dir) => fetch(dir + "index.json", {cache:"no-cache"}).then(r => r.ok ? r.json() : {projects: []}).catch(() => ({projects: []}))
+    .then(idx => (idx.projects || []).map(p => ({...p, file: dir.slice(9) + (p.file || p.id + ".json")})));
+  const [shared, local] = await Promise.all([read("projects/"), read("projects/local/")]);
+  const ids = new Set(local.map(p => p.id));
+  builtIn = [...local, ...shared.filter(p => !ids.has(p.id))];
+  if (local.some(p => p.default)) builtIn.forEach(p => { if (!local.includes(p)) delete p.default; });
+}
+function fillProjects(){
+  const sel = $("projSel"), cur = P && P.id; sel.replaceChildren();
+  const mineIds = new Set(myProjects.map(p => p.id));
+  const add = (grp, id, name) => { const o = document.createElement("option"); o.value = id; o.textContent = name; grp.appendChild(o); };
+  if (myProjects.length){ const g = document.createElement("optgroup"); g.label = "My projects"; for (const p of myProjects) add(g, p.id, p.name || p.id); sel.appendChild(g); }
+  const rest = builtIn.filter(p => !mineIds.has(p.id));
+  if (rest.length){ const g = document.createElement("optgroup"); g.label = "Built-in"; for (const p of rest) add(g, p.id, p.name || p.id); sel.appendChild(g); }
+  if (cur) sel.value = cur;
+}
+async function fetchProject(id){
+  const mine = myProjects.find(p => p.id === id); if (mine) return clone(mine);
+  const b = builtIn.find(p => p.id === id); if (!b) throw new Error("Unknown project " + id);
+  return fetch("projects/" + (b.file || id + ".json"), {cache:"no-cache"}).then(r => { if (!r.ok) throw new Error("Can't read " + (b.file || id + ".json")); return r.json(); });
+}
+function useProject(pr, keepUrl){
+  P = normalise(pr); CAT = P.items;
+  ORDER = Object.keys(CAT).sort((a, b) => ({soft:0, floor:1, wall:2}[kindOf(a)] - {soft:0, floor:1, wall:2}[kindOf(b)]));
+  buildGeometry();
+  state = blankState(); selected = P.select && CAT[P.select] ? P.select : Object.keys(CAT)[0];
+  currentId = null; baseline = null; firstSnap = true;
+  hadLocal = loadLocal();
+  document.title = (P.name || P.id) + " · Floor";
+  $("title").textContent = P.name || P.id;
+  $("subtitle").textContent = P.subtitle || "";
+  $("app").hidden = false; $("emptyMsg").hidden = true;
+  ls.set(LS_LAST, P.id);
+  if (!keepUrl){ try { const u = new URL(location.href); u.searchParams.set("project", P.id); history.replaceState(null, "", u); } catch {} }
+  fillProjects();
+  drawRoom(); changed();
+  onSaved();
+}
+$("projSel").onchange = async e => {
+  const id = e.target.value; if (!P || id === P.id) return;
+  if (isDirty() && saved.length && currentId){ /* unsaved edits stay in this browser per project */ }
+  try { useProject(await fetchProject(id)); } catch (err){ toast(err.message); $("projSel").value = P.id; }
+};
+$("projOpen").onclick = () => $("projFile").click();
+$("projFile").onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { const pr = JSON.parse(await f.text()); normalise(pr); await storeProject(pr); useProject(pr); toast("Opened " + (pr.name || pr.id)); }
+  catch (err){ toast("Not a Floor project: " + err.message); }
+};
+async function storeProject(pr){
+  if (db){ try { await db.doc("projects/" + pr.id).set(pr); } catch (e){ toast("Couldn't keep the project: " + (e.code || "error")); } }
+  else { myProjects = myProjects.filter(p => p.id !== pr.id); myProjects.unshift(pr); ls.set(LS_PROJ, myProjects); }
+  if (!myProjects.some(p => p.id === pr.id)) myProjects.unshift(pr);
+  fillProjects();
+}
+const dlg = $("projDlg");
+$("projEdit").onclick = async () => {
+  if (!P) return;
+  let src; try { src = await fetchProject(P.id); } catch { src = P; }
+  $("projText").value = JSON.stringify(src, null, 2); $("projErr").textContent = "";
+  $("projDelete").hidden = !myProjects.some(p => p.id === P.id) || !builtIn.some(p => p.id === P.id) && false;
+  $("projDelete").hidden = !myProjects.some(p => p.id === P.id);
+  $("projDelete").textContent = builtIn.some(p => p.id === P.id) ? "Back to the built-in version" : "Delete this project";
+  dlg.showModal();
+};
+$("projClose").onclick = () => dlg.close();
+$("projDownload").onclick = () => { try { const pr = JSON.parse($("projText").value); download((pr.id || "project") + ".json", JSON.stringify(pr, null, 2)); } catch (err){ $("projErr").textContent = err.message; } };
+$("projApply").onclick = async () => {
+  let pr; try { pr = JSON.parse($("projText").value); normalise(pr); } catch (err){ $("projErr").textContent = err.message; return; }
+  await storeProject(pr); dlg.close(); useProject(pr); toast("Project updated: " + (pr.name || pr.id));
+};
+$("projDelete").onclick = async () => {
+  const b = $("projDelete");
+  if (b.dataset.armed !== "1"){ b.dataset.armed = "1"; const t = b.textContent; b.textContent = "Sure? Layouts are kept."; setTimeout(() => { b.dataset.armed = ""; b.textContent = t; }, 3500); return; }
+  b.dataset.armed = "";
+  const id = P.id;
+  if (db){ try { await db.doc("projects/" + id).delete(); } catch (e){ toast("Couldn't delete: " + (e.code || "error")); return; } }
+  myProjects = myProjects.filter(p => p.id !== id); ls.set(LS_PROJ, db ? [] : myProjects);
+  dlg.close(); fillProjects();
+  const next = builtIn.find(p => p.id === id) ? id : (builtIn[0] || myProjects[0] || {}).id;
+  if (next) useProject(await fetchProject(next)); else showEmpty();
+};
+function showEmpty(){
+  P = null; $("app").hidden = true; const m = $("emptyMsg"); m.hidden = false;
+  m.textContent = "No project yet. Use Open… to load a Floor project file (.json).";
+  fillProjects();
+}
+
+// ================================================================ boot
+(async () => {
+  await Promise.all([loadBuiltIn(), initStore()]);
+  let want = null; try { want = new URL(location.href).searchParams.get("project"); } catch {}
+  want = want || ls.get(LS_LAST, null);
+  const ids = myProjects.map(p => p.id).concat(builtIn.map(p => p.id));
+  if (!ids.length){ showEmpty(); return; }
+  if (!ids.includes(want)) want = (builtIn.find(p => p.default) || builtIn[0] || myProjects[0]).id;
+  try { useProject(await fetchProject(want), false); }
+  catch (err){ toast(err.message); showEmpty(); }
+})();
+const redraw = () => { if (P){ drawRoom(); changed(); } };
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
+new MutationObserver(redraw).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+})();
+</script>
+</body>
+</html>

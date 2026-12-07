@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 9;
+S.APP_VERSION = 10;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -141,9 +141,11 @@ const TAB_ICON = {
   updates:'<circle cx="12" cy="12" r="10"/><path d="M12 7v6.5"/><path d="M12 17h.01"/>',
   guides:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
 };
-const TABS_ALL = [['summary', 'Summary'], ['check', 'Checklist'], ['data', 'Data'], ['budget', 'Budget'], ['updates', 'Updates'], ['guides', 'Guides']];
-/* Data only on a care item that measures something (or has checks) */
-const tabsOf = (kind, it) => TABS_ALL.filter(([k]) => k !== 'data' || (kind === 'care' && (S.readDefs(it.readings).length || S.checksOf(it.id).length)));
+const TABS_ALL = [['summary', 'Summary'], ['check', 'Checklist'], ['data', 'Data'], ['budget', 'Budget'], ['updates', 'Updates'], ['pictures', 'Pictures'], ['plan', 'Plan'], ['guides', 'Guides']];
+/* Data only on a care item that measures something (or has checks); Pictures and Plan on a project */
+const tabsOf = (kind, it) => TABS_ALL.filter(([k]) => k === 'data' ? kind === 'care' && (S.readDefs(it.readings).length || S.checksOf(it.id).length) : k === 'pictures' || k === 'plan' ? kind === 'project' : true);
+TAB_ICON.pictures = '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>';
+TAB_ICON.plan = '<path d="M3 3h18v18H3z"/><path d="M3 12h7v9M14 3v8h7"/>';
 TAB_ICON.data = '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/>';
 const guidesOf = (parent) => S.live('G').filter((g) => g.parent === parent).sort((a, b) => (+a.order||0) - (+b.order||0) || a.title.localeCompare(b.title));
 const sectionsOf = (gid) => S.live('H').filter((h) => h.guide === gid).sort((a, b) => (+a.order||0) - (+b.order||0));
@@ -165,7 +167,8 @@ function screenPage(){
   const par = S.parentOf(P.kind, it.id), l = listOf(par), steps = l ? stepsOf(l.id) : [], pr = progress(steps), armed = (k) => P.delArm === k;
   const upList = S.updatesOf(par), ups = upList.length, nk = costsOf(par).length, gs = guidesOf(par);
   const outN = P.kind === 'care' ? S.outOfRange(it).length : 0;
-  const count = { data: outN ? String(outN) : '', check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '', guides: gs.length ? String(gs.length) : '' };
+  const nPics = P.kind === 'project' ? S.picsOf(par).length : 0;
+  const count = { pictures: nPics ? String(nPics) : '', data: outN ? String(outN) : '', check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '', guides: gs.length ? String(gs.length) : '' };
   const meta = P.meta ? `
     <div class="metabox">
       <div class="field"><label>Name</label><input id="mName" value="${esc(it.name)}" placeholder="${P.kind === 'request' ? 'What is to be dealt with' : P.kind === 'project' ? 'The project' : 'What to look after'}"></div>
@@ -192,6 +195,8 @@ function screenPage(){
   if (P.tab === 'budget') body = S.budgetHtml(par, P, P.kind === 'project' ? it.target : null, it.cur);
   if (P.tab === 'updates') body = S.updatesHtml(par, P) + S.linksHtml(par, P);
   if (P.tab === 'data') body = S.dataHtml(it, P);
+  if (P.tab === 'pictures') body = S.picturesHtml(par, P);
+  if (P.tab === 'plan') body = S.planHtml(it, P);
   return `
   <div class="page item">
     ${P.check && P.tab === 'data' ? S.checkSheet(it, P) : ''}
@@ -213,7 +218,9 @@ function summaryHtml(P, it, par, steps, pr, ups){
   const of = t != null ? t : x.total, bpct = of > 0 ? Math.min(100, Math.round(x.paid * 100 / of)) : 0;
   const kv = S.kvLines(it.info), sec = S.kvLines(it.secrets), last = ups[0];
   const part = (k, title, inner) => `<div class="sumpart" data-sgo="${k}"><div class="sec"><span>${title}</span><span class="chev">›</span></div>${inner}</div>`;
+  const cover = P.kind === 'project' ? S.coverOf(par) : null;
   return `
+    ${cover ? `<button class="cover" data-sgo="pictures">${S.photoTag(cover.file, cover.caption)}</button>` : ''}
     ${String(it.description||'').trim() ? `<div class="desc">${esc(it.description)}</div>` : ''}
     ${pr.n ? part('check', 'Checklist', `<div class="ibar">${S.progressBar(pr)}<span class="pn">${pr.d}/${pr.n}</span></div>` + (nx ? `<div class="next"><span class="muted">Next:</span> ${esc(nx.text || '(no text)')}${nx.due ? ` <span class="when ${S.dueClass(nx.due)}">${esc(S.dLabel(nx.due))}</span>` : ''}</div>` : '<div class="next muted">All done.</div>')) : ''}
     ${x.total || t != null ? part('budget', 'Budget', `<div class="ibar">${S.progressBar({ pct: bpct })}<span class="pn">${bpct}%</span></div><div class="next">${esc(S.money(x.paid, cur))} paid${t != null ? ' of ' + esc(S.money(t, cur)) : ' of ' + esc(S.money(x.total, cur))}${x.due ? ' · ' + esc(S.money(x.due, cur)) + ' to pay' : ''}</div>`) : ''}
@@ -329,6 +336,8 @@ function wirePage(){
   if (P.tab === 'budget') S.wireBudget(par, P);
   if (P.tab === 'updates') { S.wireUpdates(par, P); S.wireLinks(par, P); }
   if (P.tab === 'data') S.wireData(it, P);
+  if (P.tab === 'pictures') S.wirePictures(par, P);
+  if (P.tab === 'plan') S.wirePlan(it);
   /* what is half-typed counts, on a tab change and on Close */
   function settle(){ if (P.pending.stIn) S.addStep(listFor(P.kind, it), P); if (P.pending.knIn || P.pending.kaIn) S.addCost(par, P); if (P.pending.upIn) S.addUpdate(par, P); }
 }
@@ -398,7 +407,7 @@ function render(){
   const sd = document.getElementById('syncDot');
   if (sd) sd.innerHTML = S.connected() && store.stale ? `<button class="chip sm on" data-reload="1" style="background:var(--bad);border-color:var(--bad)">Reload</button>` : S.connected() && store.dirty.length ? `<span class="syncdot">${store.dirty.length} waiting</span>` : '';
   const body = ui.page && ui.tab !== 'settings' ? screenPage() : (BODY[ui.tab] || screenToday)();
-  paint(document.getElementById('tabs'), `<div class="tab">${ui.about ? aboutSheet() : ''}${ui.viewer ? viewerHtml() : ''}${body}</div>`);
+  paint(document.getElementById('tabs'), `<div class="tab">${ui.about ? aboutSheet() : ''}${ui.viewer ? viewerHtml() : ''}${S.compareHtml()}${S.floorHtml()}${body}</div>`);
   if (ui.about) ui.about.fresh = false;
   wire();
   S.loadWanted();
@@ -449,6 +458,8 @@ function wire(){
   on('reload', hardReload);
   on('about', () => { ui.about = { fresh:true }; render(); });
   on('vwclose', () => { ui.viewer = null; render(); });
+  S.wireOverlays();
+  if (ui.floor) S.pushFloor();
   on('vwgo', (d) => { const V = ui.viewer; if (V) { V.i = Math.max(0, Math.min(V.ids.length - 1, V.i + +d)); render(); } });
   on('aboutclose', () => { ui.about = null; render(); });
   /* Today's rows: the item's checklist; a list's rows and a care tile: the item's page */

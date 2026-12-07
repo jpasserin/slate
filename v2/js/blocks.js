@@ -399,6 +399,7 @@ function shrink(file, max){
 }
 const stamp = () => { const d = new Date(); return S.ymd(d) + ' ' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0'); };
 
+Object.assign(S, { stampName: stamp, shrinkPhoto: shrink });
 Object.assign(S, { isDrivePath, linksOf, linkHref, linkLabel, addLink, linksHtml, wireLinks, linkChips, resolveLink, perYear, yearly, everyRule, uploadPicture, folderName, pinnedOf, thumb });
 Object.assign(S, { CARE_KINDS, kindOf, careIcon, on, field, xBtn, twoTap, byOrder, nextOrder, moveRow, progressBar,
   checklistHtml, wireChecklist, addStep, budgetHtml, wireBudget, addCost, updatesOf, updatesHtml, wireUpdates, addUpdate,

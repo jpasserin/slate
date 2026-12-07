@@ -383,6 +383,21 @@
   .viewer .vclose{background:none;border:1px solid var(--line);color:var(--txt);border-radius:8px;width:34px;height:30px;font-size:18px;cursor:pointer}
   .viewer .vimg{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;margin:10px 0} .viewer .vimg img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
   .viewer .vnav{display:flex;align-items:center;justify-content:center;gap:16px} .viewer .vnav .btn{flex:0 0 56px}
+  /* pictures */
+  .pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:6px}
+  .pcell{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg2);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .pcell img{width:100%;height:100%;object-fit:cover;display:block}
+  .pcell .ptag{position:absolute;left:4px;bottom:4px;font-size:9.5px;font-weight:700;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 5px}
+  .cover{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg2);padding:0;margin:0 0 8px;cursor:pointer}
+  .cover img{width:100%;height:100%;object-fit:cover;display:block}
+  .cmp .cmpbox{position:relative;max-width:100%;max-height:100%} .cmp .cmpbox img{display:block;max-width:100%;max-height:72vh;border-radius:8px}
+  .cmp .cmpa{position:absolute;inset:0} .cmp .cmpa img{width:100%;height:100%;object-fit:cover}
+  #cmpPct{width:100%}
+  /* Floor over the page */
+  .floorwrap{position:fixed;inset:0;z-index:70;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+  .floorwrap .fbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)} .floorwrap .fbar .muted{flex:1;font-size:12px} .floorwrap .fbar .btn{flex:0 0 auto}
+  .floorwrap iframe{flex:1;border:0;width:100%;background:#fff}
+  .page.item .itabs button svg{width:17px;height:17px}
   .lv{display:inline-block;margin-right:8px;font-size:12.5px;color:var(--muted)} .lv b{color:var(--txt)} .lv.bad b{color:var(--bad)}
   .page.item .upd{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);align-items:flex-start} .page.item .upd .info{flex:1;min-width:0}
   /* a step: its text gets the room; the date stays small */
@@ -399,14 +414,15 @@
   <div id="tabs"></div>
 </div>
 <nav id="nav"></nav>
-<script src="backend.js?v=9"></script>
-<script src="js/util.js?v=9"></script>
-<script src="js/model.js?v=9"></script>
-<script src="js/store.js?v=9"></script>
-<script src="js/blocks.js?v=9"></script>
-<script src="js/guides.js?v=9"></script>
-<script src="js/readings.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="backend.js?v=10"></script>
+<script src="js/util.js?v=10"></script>
+<script src="js/model.js?v=10"></script>
+<script src="js/store.js?v=10"></script>
+<script src="js/blocks.js?v=10"></script>
+<script src="js/guides.js?v=10"></script>
+<script src="js/plan.js?v=10"></script>
+<script src="js/readings.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 <script>S2.BK = window.Slate2Backend; S2.boot();</script>
 </body>
 </html>
