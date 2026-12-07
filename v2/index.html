@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f15">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Slate">
+<title>Slate</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<style>
+  /* Tally's tokens, as in Slate 1, so the family of apps looks like one. */
+  :root{
+    --bg:#0d0f15; --bg2:#11131a; --card:#181b24; --card2:#1f2330; --line:#272b38;
+    --txt:#eef1f7; --muted:#8a92a6; --accent:#3b82f6; --accent2:#7cb8ff;
+    --good:#4ade80; --bad:#f87171; --warn:#fbbf24; --r:18px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;font-size:14px}
+  body{padding-top:env(safe-area-inset-top);padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .wrap{max-width:560px;margin:0 auto;padding:16px 16px 24px}
+  header{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;margin:0 -16px 12px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+  header h1{font-size:20px;margin:0;letter-spacing:.3px;cursor:pointer;user-select:none}
+  header h1 .dot{color:var(--accent)}
+  header .hdrright{display:flex;align-items:center;gap:10px}
+  .syncdot{font-size:11px;font-weight:600;color:var(--muted)}
+  .hdrbtn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;width:28px;height:26px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+  .hdrbtn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .hdrbtn.on{color:var(--accent);border-color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 6px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card h2 .n{color:var(--txt);margin-left:6px}
+  .card h2 .ttl{display:flex;align-items:center;min-width:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--txt)}
+  .pcard h2 .ttl{font-size:15px}
+  .muted{color:var(--muted)} .empty{font-size:12.5px;color:var(--muted);padding:8px 0 4px}
+  .hint{font-size:12.5px;color:var(--muted);line-height:1.45}
+  .hint.pv{margin:-2px 0 10px;text-align:center}
+  .status{font-size:12.5px;margin-top:6px;font-weight:600} .status.ok{color:var(--good)} .status.bad{color:var(--bad)}
+  .field{margin-bottom:6px} .field>label{display:block;font-size:10.5px;color:var(--muted);margin:6px 0 2px;text-transform:uppercase;letter-spacing:.5px}
+  input,textarea,select{width:100%;background:var(--bg2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:6px 10px;font-size:14px;font-family:inherit;outline:none}
+  input:focus,textarea:focus{border-color:var(--accent)}
+  .btnrow{display:flex;gap:7px}
+  .btn{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:11px;padding:8px 14px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;flex:1}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff} .btn:disabled{opacity:.45;cursor:default}
+  .chip{background:var(--card2);border:1px solid var(--line);border-radius:18px;padding:2px 9px;color:var(--txt);font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .rows .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .rows .row:last-child{border-bottom:0} .row .v{font-weight:700;font-variant-numeric:tabular-nums}
+  .sdot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none} .sdot.ring{box-shadow:0 0 0 1.5px var(--muted) inset}
+  .trow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)} .trow:last-child{border-bottom:0}
+  .trow .tn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .when{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}
+  .when.due{color:var(--warn)} .when.late{color:var(--bad)}
+  .srow{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)} .srow:last-child{border-bottom:0}
+  .srow .when{flex:0 0 46px;padding-top:2px} .srow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .srow .stk{font-size:11.5px;color:var(--muted)} .rp1{color:var(--accent2)}
+  .bbar{height:5px;background:var(--bg2);border-radius:4px;overflow:hidden;margin:6px 0 4px} .bbar i{display:block;height:100%;border-radius:4px;background:var(--accent)} .bbar i.full{background:var(--good)}
+  .cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .ctile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10px 2px;background:var(--card2);border:1px solid var(--line);border-radius:14px;aspect-ratio:1/1.08;min-width:0;text-align:center}
+  .cname{font-size:11px;line-height:1.2;overflow-wrap:anywhere} .cst{font-size:9.5px}
+  nav{position:fixed;bottom:0;left:0;right:0;background:rgba(17,19,26,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:30}
+  nav button{background:none;border:none;color:var(--muted);font-size:9.5px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:4px 1px;flex:1;min-width:0;font-family:inherit}
+  nav button svg{width:21px;height:21px;display:block;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  nav button.active{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1 id="appTitle"></h1><div class="hdrright"><span id="syncDot"></span><span id="setBtn"></span></div></header>
+  <div id="tabs"></div>
+</div>
+<nav id="nav"></nav>
+<script src="backend.js?v=2"></script>
+<script src="js/util.js?v=2"></script>
+<script src="js/model.js?v=2"></script>
+<script src="js/store.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
+<script>S2.BK = window.Slate2Backend; S2.boot();</script>
+</body>
+</html>
