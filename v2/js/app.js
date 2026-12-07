@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 6;
+S.APP_VERSION = 7;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -73,6 +73,12 @@ function screenToday(){
 const listState = (scope) => { const L = ui.lists = ui.lists || {};
   if (!L[scope]) { const k = (store.ui.lists || {})[scope] || {}; L[scope] = { sub: k.sub || 'current', filter: k.filter || S.blankFilter(), view: k.view || 'all', sort: k.sort || 'date', fopen:false, fpick:null }; }
   return L[scope]; };
+/* a row's next date: Past Due (red), Today, Tomorrow (blue), else 26/12/28 (year/month/day, grey) */
+function listDate(d){
+  const td = S.TODAY(), tm = S.ymd(new Date(Date.now() + 864e5));
+  const [t, c] = d < td ? ['Past Due', 'past'] : d === td ? ['Today', 'soon'] : d === tm ? ['Tomorrow', 'soon'] : [d.slice(2).replace(/-/g, '/'), ''];
+  return `<span class="when ${c}">${t}</span>`;
+}
 const SCOPE = { requests:{ kind:'request', key:'Q', title:'Requests', one:'request' }, projects:{ kind:'project', key:'P', title:'Projects', one:'project' } };
 function screenList(scope){
   const D = SCOPE[scope], L = listState(scope), all = S.live(D.key), f = L.filter;
@@ -80,11 +86,9 @@ function screenList(scope){
   const rows = inSub.filter((r) => S.matches(r, f)).map((r) => { const l = listOf(S.parentOf(D.kind, r.id)); return { r, l, due: nextDue(l), p: progress(l ? stepsOf(l.id) : []) }; });
   rows.sort(L.sort === 'name' ? (a, b) => a.r.name.localeCompare(b.r.name)
     : (a, b) => (!a.due && !b.due ? 0 : !a.due ? 1 : !b.due ? -1 : a.due.localeCompare(b.due)) || a.r.name.localeCompare(b.r.name));
-  const money = (r) => { const b = budget(costsOf(S.parentOf('project', r.id))), c = r.cur || Object.keys(b)[0] || 'EUR', x = b[c] || { total:0, paid:0, due:0 }, t = S.num(r.target);
-    return !x.total && t == null ? '' : S.money(x.paid, c) + ' spent' + (t != null ? ' · ' + S.money(S.r2(t - x.total), c) + ' left' : x.due ? ' · ' + S.money(x.due, c) + ' to pay' : ''); };
   const row = ({ r, due, p }) => `<div class="irow" data-iopen="${D.kind}|${esc(r.id)}">
-      <div class="itop">${sdot(r.status)}<span class="tn">${esc(r.name || 'Untitled')}</span>${due ? `<span class="when ${S.dueClass(due)}">${esc(due < S.TODAY() ? S.dLabel(due) : dayName(due))}</span>` : ''}<span class="sbar" title="${p.n ? p.d + '/' + p.n : ''}">${p.n ? S.progressBar(p) : ''}</span></div>
-      ${scope === 'projects' && money(r) ? `<div class="imoney">${esc(money(r))}</div>` : ''}</div>`;
+      <div class="itop">${sdot(r.status)}<span class="tn">${esc(r.name || 'Untitled')}</span>${due ? listDate(due) : ''}<span class="sbar" title="${p.n ? p.d + '/' + p.n : ''}">${p.n ? S.progressBar(p) : ''}</span></div>
+      </div>`;
   const nArch = all.filter((r) => r.status === 'Archived').length;
   return `
   <div class="subnav2">${[['current', 'Current'], ['archived', 'Archived']].map(([k, lab]) => `<button class="chip sm${L.sub===k?' on':''}" data-lsub="${k}">${lab}${k === 'archived' && nArch ? ' ' + nArch : ''}</button>`).join('')}</div>
