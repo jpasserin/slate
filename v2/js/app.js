@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 7;
+S.APP_VERSION = 8;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -104,12 +104,29 @@ function screenList(scope){
 }
 
 /* ------------------------------------------------------------------ Care */
+/* the care items shown, in their order */
+const careShown = () => S.live('C').filter((c) => c.status !== 'Archived').sort((a, b) => (+a.order||0) - (+b.order||0) || a.name.localeCompare(b.name));
+/* a red dot on a tile: a step late, or the last value of a reading out of its range */
+const careAlert = (c) => { const l = listOf(S.parentOf('care', c.id)); return (l && stepsOf(l.id).some((s) => !s.done && s.due && s.due < S.TODAY())) || S.outOfRange(c).length > 0; };
 function screenCare(){
-  const cs = S.live('C').filter((c) => c.status !== 'Archived').sort((a, b) => (+a.order||0) - (+b.order||0) || a.name.localeCompare(b.name));
-  return `<div class="card"><h2><span class="ttl">Care<span class="n">${cs.length}</span></span><span class="hbtns"><button class="gbtn" data-inew="care" aria-label="New care item">+</button></span></h2>
-    <div class="cgrid">${cs.map((c) => { const l = listOf(S.parentOf('care', c.id)), late = l && stepsOf(l.id).some((s) => !s.done && s.due && s.due < S.TODAY());
-      return `<div class="ctile" data-iopen="care|${esc(c.id)}"><span class="cic">${S.careIcon(c)}${late ? '<span class="calert"></span>' : ''}</span><span class="cname">${esc(c.name)}</span></div>`; }).join('')
+  const ord = ui.careOrder, cs = ord ? ord.seq.map((id) => S.byId('C', id)).filter(Boolean) : careShown();
+  return `<div class="card"><h2><span class="ttl">Care<span class="n">${cs.length}</span></span><span class="hbtns"><button class="chip sm${ord?' on':''}" data-corder="${ord?0:1}">${ord?'Done':'Reorder'}</button>${ord ? '' : '<button class="gbtn" data-inew="care" aria-label="New care item">+</button>'}</span></h2>
+    ${ord ? '<div class="hint" style="margin-bottom:8px">Drag a tile to its place, then Done.</div>' : ''}
+    <div class="cgrid${ord?' order':''}">${cs.map((c, i) => `<div class="ctile${ord && ord.drag===i?' lift':''}" ${ord ? `data-cdrag="${i}"` : `data-iopen="care|${esc(c.id)}"`} data-ctile="${i}"><span class="cic">${S.careIcon(c)}${careAlert(c) ? '<span class="calert"></span>' : ''}</span><span class="cname">${esc(c.name)}</span></div>`).join('')
       || '<div class="empty">Nothing yet: + adds a thing to look after.</div>'}</div></div>`;
+}
+function wireCareGrid(){
+  const ord = ui.careOrder;
+  S.on('corder', (v) => { if (v === '1') { ui.careOrder = { seq: careShown().map((c) => c.id), drag:null }; render(); return; }
+    (ord.seq || []).forEach((id, i) => { const c = S.byId('C', id); if (c && +c.order !== i + 1) { c.order = i + 1; S.touch('C', c, true); } });
+    ui.careOrder = null; S.save(); render(); });
+  if (ord) document.querySelectorAll('[data-cdrag]').forEach((el) => {
+    el.onpointerdown = (e) => { if (e && e.preventDefault) e.preventDefault(); ord.drag = +el.dataset.cdrag; render();
+      const mv = (ev) => { let to = ord.drag;
+        document.querySelectorAll('[data-ctile]').forEach((r) => { const b = r.getBoundingClientRect(); if (ev.clientX > b.left && ev.clientX < b.right && ev.clientY > b.top && ev.clientY < b.bottom) to = +r.dataset.ctile; });
+        if (to !== ord.drag) { const [x] = ord.seq.splice(ord.drag, 1); ord.seq.splice(to, 0, x); ord.drag = to; render(); } };
+      const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); ord.drag = null; render(); };
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up); }; });
 }
 
 /* -------------------------------------------------------- an item's page --
@@ -124,7 +141,10 @@ const TAB_ICON = {
   updates:'<circle cx="12" cy="12" r="10"/><path d="M12 7v6.5"/><path d="M12 17h.01"/>',
   guides:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
 };
-const TABS = [['summary', 'Summary'], ['check', 'Checklist'], ['budget', 'Budget'], ['updates', 'Updates'], ['guides', 'Guides']];
+const TABS_ALL = [['summary', 'Summary'], ['check', 'Checklist'], ['data', 'Data'], ['budget', 'Budget'], ['updates', 'Updates'], ['guides', 'Guides']];
+/* Data only on a care item that measures something (or has checks) */
+const tabsOf = (kind, it) => TABS_ALL.filter(([k]) => k !== 'data' || (kind === 'care' && (S.readDefs(it.readings).length || S.checksOf(it.id).length)));
+TAB_ICON.data = '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/>';
 const guidesOf = (parent) => S.live('G').filter((g) => g.parent === parent).sort((a, b) => (+a.order||0) - (+b.order||0) || a.title.localeCompare(b.title));
 const sectionsOf = (gid) => S.live('H').filter((h) => h.guide === gid).sort((a, b) => (+a.order||0) - (+b.order||0));
 /* the step that comes next: the earliest due, else the first not done */
@@ -144,7 +164,8 @@ function screenPage(){
   const P = ui.page, it = pageItem(); if (!it) { ui.page = null; return BODY[ui.tab](); }
   const par = S.parentOf(P.kind, it.id), l = listOf(par), steps = l ? stepsOf(l.id) : [], pr = progress(steps), armed = (k) => P.delArm === k;
   const upList = S.updatesOf(par), ups = upList.length, nk = costsOf(par).length, gs = guidesOf(par);
-  const count = { check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '', guides: gs.length ? String(gs.length) : '' };
+  const outN = P.kind === 'care' ? S.outOfRange(it).length : 0;
+  const count = { data: outN ? String(outN) : '', check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '', guides: gs.length ? String(gs.length) : '' };
   const meta = P.meta ? `
     <div class="metabox">
       <div class="field"><label>Name</label><input id="mName" value="${esc(it.name)}" placeholder="${P.kind === 'request' ? 'What is to be dealt with' : P.kind === 'project' ? 'The project' : 'What to look after'}"></div>
@@ -155,7 +176,9 @@ function screenPage(){
       ${P.kind === 'project' ? `<div class="field"><label>Budget target</label><div class="li"><input class="a" id="mTarget" value="${esc(it.target)}" inputmode="decimal" placeholder="none"><button class="chip on sm" data-mcur="1">${S.SYM[it.cur || 'EUR']}</button></div></div>` : ''}
       ${P.kind === 'care' ? `<div class="field"><label>Kind</label><div class="kinds">${Object.keys(S.CARE_KINDS).map((k) => `<button class="kind${it.kind===k?' on':''}" data-mkind="${k}"><svg viewBox="0 0 24 24">${S.CARE_KINDS[k].icon}</svg>${esc(S.CARE_KINDS[k].label)}</button>`).join('')}</div></div>
       <div class="field"><label>Info <span class="muted">Label: value, one a line</span></label><textarea id="mInfo">${esc(it.info)}</textarea></div>
-      <div class="field"><label>Secrets <span class="muted">hidden until shown</span></label><textarea id="mSecrets">${esc(it.secrets)}</textarea></div>` : ''}
+      <div class="field"><label>Secrets <span class="muted">hidden until shown</span></label><textarea id="mSecrets">${esc(it.secrets)}</textarea></div>
+      <div class="field"><label>Readings <span class="muted">name | unit | range, one a line</span></label><textarea id="mReadings" placeholder="pH | | 7.0-7.4&#10;Electricity | kWh | meter">${esc(it.readings)}</textarea>
+        <div class="hint">A range is low-high, -high or low-; "meter" is a counter: Data then shows the use per day.</div></div>` : ''}
       <div class="btnrow" style="margin-top:6px">${P.fresh ? '' : `<button class="btn danger${armed('item')?' arm':''}" data-mdel="1">${armed('item') ? 'Delete it?' : 'Delete'}</button>`}<button class="btn" data-mdone="1">Done</button></div>
     </div>` : `
     <div class="pkind">${P.kind === 'care' ? `<span class="cic sm">${S.careIcon(it)}</span>` : ''}${esc(LABEL[P.kind])}</div>
@@ -168,10 +191,12 @@ function screenPage(){
   if (P.tab === 'check') body = l ? S.checklistHtml(l, P) : S.checklistHtml({ id:'' }, P);
   if (P.tab === 'budget') body = S.budgetHtml(par, P, P.kind === 'project' ? it.target : null, it.cur);
   if (P.tab === 'updates') body = S.updatesHtml(par, P);
+  if (P.tab === 'data') body = S.dataHtml(it, P);
   return `
   <div class="page item">
+    ${P.check && P.tab === 'data' ? S.checkSheet(it, P) : ''}
     ${meta}
-    <div class="ctabs itabs">${TABS.map(([k, lab]) => `<button class="${P.tab===k?'on':''}${k==='summary'?' txt':''}" data-ptab="${k}" aria-label="${lab}">${k === 'summary' ? lab : `<svg viewBox="0 0 24 24">${TAB_ICON[k]}</svg>`}${count[k] ? `<span class="tn2">${esc(count[k])}</span>` : ''}</button>`).join('')}</div>
+    <div class="ctabs itabs">${tabsOf(P.kind, it).map(([k, lab]) => `<button class="${P.tab===k?'on':''}${k==='summary'?' txt':''}" data-ptab="${k}" aria-label="${lab}">${k === 'summary' ? lab : `<svg viewBox="0 0 24 24">${TAB_ICON[k]}</svg>`}${count[k] ? `<span class="tn2">${esc(count[k])}</span>` : ''}</button>`).join('')}</div>
     ${body}
     <div class="stamp">${esc(LABEL[P.kind])}${it.created ? ' · Created ' + esc(S.dLabel(it.created)) : ''}${it.updated ? ' · Updated ' + esc(S.dLabel(it.updated)) : ''}</div>
     <div class="closebar"><button class="btn close" data-pclose="1">Close</button></div>
@@ -193,8 +218,17 @@ function summaryHtml(P, it, par, steps, pr, ups){
     ${pr.n ? part('check', 'Checklist', `<div class="ibar">${S.progressBar(pr)}<span class="pn">${pr.d}/${pr.n}</span></div>` + (nx ? `<div class="next"><span class="muted">Next:</span> ${esc(nx.text || '(no text)')}${nx.due ? ` <span class="when ${S.dueClass(nx.due)}">${esc(S.dLabel(nx.due))}</span>` : ''}</div>` : '<div class="next muted">All done.</div>')) : ''}
     ${x.total || t != null ? part('budget', 'Budget', `<div class="ibar">${S.progressBar({ pct: bpct })}<span class="pn">${bpct}%</span></div><div class="next">${esc(S.money(x.paid, cur))} paid${t != null ? ' of ' + esc(S.money(t, cur)) : ' of ' + esc(S.money(x.total, cur))}${x.due ? ' · ' + esc(S.money(x.due, cur)) + ' to pay' : ''}</div>`) : ''}
     ${last ? part('updates', 'Last update', `<div class="next"><span class="when">${esc(S.dLabel(last.date))}</span> ${esc(last.text.length > 220 ? last.text.slice(0, 220) + '…' : last.text)}</div>`) : ''}
+    ${P.kind === 'care' ? lastCheck(it) : ''}
+    ${P.kind === 'care' ? S.wifiHtml(it, P) : ''}
     ${P.kind === 'care' ? (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
       + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '') : ''}`;
+}
+/* a care item's last check, on its summary: its values, out of range in red */
+function lastCheck(c){
+  const l = S.checksOf(c.id)[0]; if (!l) return '';
+  const defs = S.readDefs(c.readings);
+  return `<div class="sumpart" data-sgo="data"><div class="sec"><span>Last check</span><span class="chev">›</span></div><div class="next"><span class="when">${esc(S.dLabel(l.date))}</span> ${S.kvLines(l.values).map(({ k, v }) => { const x = defs.find((y) => S.same(y.name, k)), ok = x ? S.inRange(x, S.num(v)) : null;
+    return `<span class="lv ${ok === false ? 'bad' : ''}">${esc(k)} <b>${esc(v)}</b>${x && x.unit ? ' ' + esc(x.unit) : ''}</span>`; }).join(' ')}</div></div>`;
 }
 /* Guides: each guide and its sections; a section opens to read, with the one before and after */
 function guidesHtml(P, gs){
@@ -230,11 +264,14 @@ function wirePage(){
   S.on('gsback', () => { P.section = null; done(); });
   S.on('gsec', (n) => { const h = S.byId('H', P.section), sec = h && sectionsOf(h.guide).find((x) => String(x.order) === String(n)); if (sec) { P.section = sec.id; if (typeof scrollTo === 'function') scrollTo(0, 0); } done(); });
   S.field('mSecrets', (v) => { it.secrets = v; keep(); });
+  S.field('mReadings', (v) => { it.readings = v; keep(); });
+  S.on('wqr', () => { P.qr = !P.qr; render(); });
   S.on('msec', (i) => { P.shown[i] = !P.shown[i]; render(); });
   S.on('mdel', () => S.twoTap(P, 'item', () => { const l = listOf(par); if (l) S.remove('L', l, true); S.remove(key, it, true); ui.page = null; render(); }));
   if (P.tab === 'check') { const l = listFor(P.kind, it); S.wireChecklist(l, P); }
   if (P.tab === 'budget') S.wireBudget(par, P);
   if (P.tab === 'updates') S.wireUpdates(par, P);
+  if (P.tab === 'data') S.wireData(it, P);
   /* what is half-typed counts, on a tab change and on Close */
   function settle(){ if (P.pending.stIn) S.addStep(listFor(P.kind, it), P); if (P.pending.knIn || P.pending.kaIn) S.addCost(par, P); if (P.pending.upIn) S.addUpdate(par, P); }
 }
@@ -359,6 +396,7 @@ function wire(){
   on('topen', (v) => { const [kind, id] = v.split('|'); ui.tab = kind === 'request' ? 'requests' : kind === 'project' ? 'projects' : 'care'; store.ui.tab = ui.tab; S.save(); openPage(kind, id, 'check'); });
   on('iopen', (v) => { const [kind, id] = v.split('|'); openPage(kind, id, 'summary'); });
   on('inew', (kind) => newItem(kind));
+  if (ui.tab === 'care' && !ui.page) wireCareGrid();
   for (const scope of ['requests', 'projects']) if (ui.tab === scope && !ui.page) {
     const L = listState(scope);
     S.wireFilter(scope, L);

@@ -1,8 +1,8 @@
 /* sw.js — Slate 2's own worker (scope v2/): cache-first, so the installed app opens without the network.
    CACHE is bumped by deploy.js on every ship; a stale worker would keep
    serving the old app otherwise. */
-const CACHE = 'slate2-v7';
-const FILES = ['./', './index.html', './backend.js', './js/util.js', './js/model.js', './js/store.js', './js/blocks.js', './js/guides.js', './js/app.js', './manifest.webmanifest',
+const CACHE = 'slate2-v8';
+const FILES = ['./', './index.html', './backend.js', './js/util.js', './js/model.js', './js/store.js', './js/blocks.js', './js/guides.js', './js/readings.js', './js/app.js', './manifest.webmanifest',
   '../icon.svg', '../icon-192.png', '../icon-512.png', '../icon-maskable-512.png'];
 
 /* Every file is fetched past the browser's own cache: GitHub Pages lets a
