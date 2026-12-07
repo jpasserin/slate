@@ -1,11 +1,15 @@
-/* app.js — Slate 2: the screens. Step 1 (foundations): the bar, Settings
-   (the sheet, sync, export / import, About) and a read-only look at what is
-   kept - Today, Checklists, Projects, Care - so an import can be checked.
-   Editing comes with the next steps. */
+/* app.js — Slate 2: the screens.
+
+   Today: every step not done, late or due up to the end of next week, in
+   sections (Today, Tomorrow, This week, Next week); a tap opens its checklist.
+   Requests and Projects: a list each, Current and Archived, with a filter, saved
+   views and a sort; Care: a grid of tiles. A tap opens the item's page: a
+   header (name, status, tags, people, ✏️ to change them), then tabs made of
+   the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 2;
-const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', about:null, io:null };
+S.APP_VERSION = 3;
+const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
 const stepsOf = (listId) => S.live('S').filter((s) => s.list === listId).sort((a, b) => (+a.order||0) - (+b.order||0));
@@ -17,13 +21,18 @@ function budget(costs){ const out = {};
     const b = out[cur] || (out[cur] = { total:0, paid:0, due:0 }); b.total = S.r2(b.total + v); if (c.paid) b.paid = S.r2(b.paid + v); else b.due = S.r2(b.due + v); }
   return out; }
 /* where a checklist belongs: its project, care item or request (there are no loose ones) */
+const KIND_OF_KEY = { P:'project', C:'care', Q:'request' }, KEY_OF_KIND = { project:'P', care:'C', request:'Q' };
+const LABEL = { project:'Project', care:'Care', request:'Request' };
 function owner(l){ const p = S.splitParent(l.parent), k = S.OWNER_KEY[p.kind], r = k ? S.byId(k, p.id) : null; return r && !r.deleted ? r : null; }
 const ownerName = (l) => (owner(l) || {}).name || '';
-/* a checklist with no owner left (one made before, or its owner deleted) */
 const loose = () => S.live('L').filter((l) => !owner(l));
-Object.assign(S, { stepsOf, listOf, progress, costsOf, budget, owner, ownerName, loose });
+/* an item's checklist, made the first time it is needed */
+function listFor(kind, item){ const par = S.parentOf(kind, item.id); return listOf(par) || S.add('L', { title: item.name, parent: par, status: 'Todo', created: S.NOW() }, true); }
+/* the next date a checklist has a step due (not done) */
+const nextDue = (l) => { let d = ''; if (l) for (const s of stepsOf(l.id)) if (!s.done && s.due && (!d || s.due < d)) d = s.due; return d; };
+Object.assign(S, { stepsOf, listOf, progress, costsOf, budget, owner, ownerName, loose, listFor, nextDue });
 
-/* --------------------------------------------------------------- screens */
+/* --------------------------------------------------------------- shared */
 const ICONS = {
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   requests:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M9 13l2 2 4-4"/>',
@@ -32,49 +41,158 @@ const ICONS = {
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 const BAR = [['today', 'Today'], ['requests', 'Requests'], ['projects', 'Projects'], ['care', 'Care']];
-const bar = (p) => `<div class="bbar"><i class="${p.pct===100?'full':''}" style="width:${p.pct}%"></i></div>`;
-const STATUS_COLOR = { 'Backlog':'#000000', 'Todo':'#8a92a6', 'In progress':'#3b82f6', 'Blocked':'#f87171', 'Waiting':'#fbbf24', 'Done':'#4ade80',
-  'To Do':'#8a92a6', 'Completed':'#4ade80', 'Archived':'#4b5263' };
-const sdot = (s) => `<span class="sdot${s==='Backlog'?' ring':''}" style="background:${STATUS_COLOR[s]||'#8a92a6'}"></span>`;
-const preview = '<div class="hint pv">Slate 2 preview · step 1: what is kept, read only. Editing comes next.</div>';
+const STATUS_COLOR = { 'To Do':'#8a92a6', 'Waiting':'#fbbf24', 'Completed':'#4ade80', 'Archived':'#4b5263' };
+const sdot = (s) => `<span class="sdot" style="background:${STATUS_COLOR[s]||'#8a92a6'}"></span>`;
+const capOf = (name) => `<span class="cap"><span class="dot" style="background:${S.colorOf(name)}"></span>${esc(name)}</span>`;
+const dayName = (d) => { const td = S.TODAY(), tm = S.ymd(new Date(Date.now() + 864e5)); return d === td ? 'Today' : d === tm ? 'Tomorrow' : S.WD[S.dOf(d).getDay()] + ' ' + S.dLabel(d); };
 
-/* Today: every step not done that is late, due today or this week, wherever it is */
+/* ----------------------------------------------------------------- Today --
+   Every step not done, of an item not archived, late or due up to the end of
+   next week: Today (the late ones too, in red), Tomorrow, This week (to
+   Sunday), Next week. A row: the day and the step; under it what it belongs
+   to (Request, Project or Care, and its name). A tap opens its checklist. */
 function screenToday(){
-  const td = S.TODAY(), we = S.weekEnd(), lists = new Map(S.live('L').map((l) => [l.id, l]));
-  const due = S.live('S').filter((s) => !s.done && s.due && s.due <= we && lists.has(s.list)).sort((a, b) => a.due.localeCompare(b.due));
-  const row = (s) => { const l = lists.get(s.list), o = ownerName(l);
-    return `<div class="srow"><span class="when ${S.dueClass(s.due)}">${esc(s.due < td ? 'late' : S.dLabel(s.due))}</span><span class="st"><span class="stx">${esc(s.text)}${s.repeat ? ' <span class="rp1">↻</span>' : ''}</span><span class="stk">${esc(o && o !== l.title ? o + ' · ' + l.title : l.title)}</span></span></div>`; };
-  const counts = S.TABLES.map((t) => [t.tab, S.live(t.key).length]).filter(([, n]) => n), lz = loose();
-  return `${preview}
-  ${lz.length ? `<div class="card"><h2><span class="ttl">Checklists with no owner<span class="n">${lz.length}</span></span></h2><div class="hint">Every checklist belongs to a project, a care item or a request: these need one.</div>${lz.map((l) => `<div class="trow"><span class="tn">${esc(l.title)}</span></div>`).join('')}</div>` : ''}
-  <div class="card"><h2><span class="ttl">This week<span class="n">${due.length}</span></span></h2>${due.map(row).join('') || '<div class="empty">Nothing due this week.</div>'}</div>
-  <div class="card"><h2>What is kept</h2><div class="rows">${counts.map(([n, c]) => `<div class="row"><span class="k">${esc(n)}</span><span class="v">${c}</span></div>`).join('') || '<div class="empty">Nothing yet: import a file in Settings.</div>'}</div></div>`;
+  const td = S.TODAY(), tm = S.ymd(new Date(Date.now() + 864e5)), we = S.weekEnd(), nwe = S.nextWeekEnd();
+  const rows = [];
+  for (const l of S.live('L')) { const o = owner(l); if (!o || o.status === 'Archived') continue;
+    for (const s of stepsOf(l.id)) if (!s.done && s.due && s.due <= nwe) rows.push({ s, l, o, kind: S.splitParent(l.parent).kind }); }
+  rows.sort((a, b) => a.s.due.localeCompare(b.s.due) || a.o.name.localeCompare(b.o.name));
+  const sections = [['Today', (d) => d <= td], ['Tomorrow', (d) => d === tm], ['This week', (d) => d > tm && d <= we], ['Next week', (d) => d > we && d <= nwe]];
+  const row = ({ s, o, kind }) => `<div class="srow" data-topen="${kind}|${esc(o.id)}"><span class="st"><span class="stx"><span class="when ${s.due < td ? 'late' : ''}">${esc(s.due < td ? S.dLabel(s.due) : s.due === td ? 'Today' : dayName(s.due))}</span> ${esc(s.text || '(no text)')}${s.repeat ? ' <span class="rp1">↻</span>' : ''}</span><span class="stk">${esc(LABEL[kind])} · ${esc(o.name)}</span></span><span class="chev">›</span></div>`;
+  const lz = loose();
+  return sections.map(([title, f]) => { const rs = rows.filter((r) => f(r.s.due));
+      return `<div class="card"><h2><span class="ttl">${title}<span class="n">${rs.length}</span></span></h2>${rs.map(row).join('') || `<div class="empty">${title === 'Today' ? 'Nothing due today.' : 'Nothing.'}</div>`}</div>`; }).join('')
+    + (lz.length ? `<div class="card"><h2><span class="ttl">Checklists with no owner<span class="n">${lz.length}</span></span></h2><div class="hint">Every checklist belongs to a project, a care item or a request: these need one.</div>${lz.map((l) => `<div class="trow"><span class="tn">${esc(l.title)}</span></div>`).join('')}</div>` : '');
 }
-/* Requests: what is open first (To Do, Waiting), then what is done */
-function screenRequests(){
-  const rank = { 'To Do':0, 'Waiting':1, 'Completed':2, 'Archived':3 };
-  const rs = S.live('Q').sort((a, b) => (rank[a.status] ?? 0) - (rank[b.status] ?? 0) || (+a.order||0) - (+b.order||0) || a.name.localeCompare(b.name));
-  const open = rs.filter((r) => rank[r.status] < 2), done = rs.filter((r) => rank[r.status] >= 2);
-  const row = (r) => { const par = S.parentOf('request', r.id), l = listOf(par), p = progress(l ? stepsOf(l.id) : []), ups = S.live('U').filter((u) => u.parent === par).length;
-    return `<div class="trow">${sdot(r.status)}<span class="tn">${esc(r.name)}</span><span class="when">${[p.n ? p.d + '/' + p.n : '', ups ? ups + ' upd' : ''].filter(Boolean).join(' · ')}</span></div>`; };
-  return `${preview}<div class="card"><h2><span class="ttl">Requests<span class="n">${open.length}</span></span></h2>${open.map(row).join('') || '<div class="empty">Nothing to deal with.</div>'}</div>
-    ${done.length ? `<div class="card"><h2><span class="ttl">Done<span class="n">${done.length}</span></span></h2>${done.map(row).join('')}</div>` : ''}`;
+
+/* ---------------------------------------------------- Requests, Projects --
+   Two tabs: Current (all but the archived) and Archived. A filter (search,
+   + / − on status, tag, person), saved views along the top, a sort (by the
+   next date a step is due, or by name). Each row: its status, its name, its
+   next date; its progress under it (and, for a project, its money). */
+const listState = (scope) => { const L = ui.lists = ui.lists || {};
+  if (!L[scope]) { const k = (store.ui.lists || {})[scope] || {}; L[scope] = { sub: k.sub || 'current', filter: k.filter || S.blankFilter(), view: k.view || 'all', sort: k.sort || 'date', fopen:false, fpick:null }; }
+  return L[scope]; };
+const SCOPE = { requests:{ kind:'request', key:'Q', title:'Requests', one:'request' }, projects:{ kind:'project', key:'P', title:'Projects', one:'project' } };
+function screenList(scope){
+  const D = SCOPE[scope], L = listState(scope), all = S.live(D.key), f = L.filter;
+  const inSub = all.filter((r) => (r.status === 'Archived') === (L.sub === 'archived'));
+  const rows = inSub.filter((r) => S.matches(r, f)).map((r) => { const l = listOf(S.parentOf(D.kind, r.id)); return { r, l, due: nextDue(l), p: progress(l ? stepsOf(l.id) : []) }; });
+  rows.sort(L.sort === 'name' ? (a, b) => a.r.name.localeCompare(b.r.name)
+    : (a, b) => (!a.due && !b.due ? 0 : !a.due ? 1 : !b.due ? -1 : a.due.localeCompare(b.due)) || a.r.name.localeCompare(b.r.name));
+  const money = (r) => { const b = budget(costsOf(S.parentOf('project', r.id))), c = r.cur || Object.keys(b)[0] || 'EUR', x = b[c] || { total:0, paid:0, due:0 }, t = S.num(r.target);
+    return !x.total && t == null ? '' : S.money(x.paid, c) + ' spent' + (t != null ? ' · ' + S.money(S.r2(t - x.total), c) + ' left' : x.due ? ' · ' + S.money(x.due, c) + ' to pay' : ''); };
+  const row = ({ r, due, p }) => `<div class="irow" data-iopen="${D.kind}|${esc(r.id)}">
+      <div class="itop">${sdot(r.status)}<span class="tn">${esc(r.name || 'Untitled')}</span>${due ? `<span class="when ${S.dueClass(due)}">${esc(due < S.TODAY() ? S.dLabel(due) : dayName(due))}</span>` : ''}<span class="chev">›</span></div>
+      ${p.n ? `<div class="ibar">${S.progressBar(p)}<span class="pn">${p.d}/${p.n}</span></div>` : ''}${scope === 'projects' && money(r) ? `<div class="imoney">${esc(money(r))}</div>` : ''}</div>`;
+  const nArch = all.filter((r) => r.status === 'Archived').length;
+  return `
+  <div class="subnav2">${[['current', 'Current'], ['archived', 'Archived']].map(([k, lab]) => `<button class="chip sm${L.sub===k?' on':''}" data-lsub="${k}">${lab}${k === 'archived' && nArch ? ' ' + nArch : ''}</button>`).join('')}</div>
+  ${S.viewsBar(scope, L)}
+  <div class="card">
+    <h2><span class="ttl">${L.sub === 'archived' ? 'Archived' : D.title}<span class="n">${rows.length}</span></span>
+      <span class="hbtns"><button class="chip on sm" data-lsort="${L.sort === 'date' ? 'name' : 'date'}">${L.sort === 'date' ? 'Date' : 'Name'}</button>
+        <span class="fdrop"><button class="fbtn ${S.filterOn(f)?'act':''}" data-fopen="${L.fopen?0:1}">🔍</button>${L.fopen ? S.filterMenu(f, L, all) : ''}</span>
+        ${L.sub === 'current' ? `<button class="gbtn" data-inew="${D.kind}" aria-label="New ${D.one}">+</button>` : ''}</span></h2>
+    ${S.filterChips(f)}
+    ${rows.map(row).join('') || `<div class="empty">${S.filterOn(f) ? 'Nothing matches the filter.' : L.sub === 'archived' ? 'Nothing archived.' : 'Nothing yet: + adds one.'}</div>`}
+  </div>`;
 }
-function money3(parent, target, cur){ const b = budget(costsOf(parent)), c = cur || Object.keys(b)[0] || 'EUR', x = b[c] || { total:0, paid:0, due:0 };
-  const t = S.num(target);
-  return `${S.money(x.paid, c)} spent` + (t != null ? ` of ${S.money(t, c)} · ${S.money(S.r2(t - x.total), c)} left` : x.due ? ` · ${S.money(x.due, c)} to pay` : ''); }
-function screenProjects(){
-  const ps = S.live('P').sort((a, b) => (+a.order||0) - (+b.order||0) || a.name.localeCompare(b.name));
-  return `${preview}${ps.map((p) => { const l = listOf(S.parentOf('project', p.id)), pr = progress(l ? stepsOf(l.id) : []);
-    return `<div class="card pcard"><h2><span class="ttl">${sdot(p.status)}&nbsp;${esc(p.name)}</span><span class="muted">${esc(p.status)}</span></h2>
-      ${pr.n ? bar(pr) + `<div class="hint">${pr.d}/${pr.n} steps</div>` : ''}<div class="hint">${esc(money3(S.parentOf('project', p.id), p.target, p.cur))}</div></div>`; }).join('')
-    || '<div class="card"><div class="empty">No project yet.</div></div>'}`;
-}
+
+/* ------------------------------------------------------------------ Care */
 function screenCare(){
-  const cs = S.live('C').sort((a, b) => (+a.order||0) - (+b.order||0));
-  return `${preview}<div class="card"><h2><span class="ttl">Care<span class="n">${cs.length}</span></span></h2><div class="cgrid">${cs.map((c) =>
-    `<div class="ctile"><span class="cname">${esc(c.name)}</span><span class="muted cst">${esc(c.status)}</span></div>`).join('') || '<div class="empty">No item yet.</div>'}</div></div>`;
+  const cs = S.live('C').filter((c) => c.status !== 'Archived').sort((a, b) => (+a.order||0) - (+b.order||0) || a.name.localeCompare(b.name));
+  return `<div class="card"><h2><span class="ttl">Care<span class="n">${cs.length}</span></span><span class="hbtns"><button class="gbtn" data-inew="care" aria-label="New care item">+</button></span></h2>
+    <div class="cgrid">${cs.map((c) => { const l = listOf(S.parentOf('care', c.id)), late = l && stepsOf(l.id).some((s) => !s.done && s.due && s.due < S.TODAY());
+      return `<div class="ctile" data-iopen="care|${esc(c.id)}"><span class="cic">${S.careIcon(c)}${late ? '<span class="calert"></span>' : ''}</span><span class="cname">${esc(c.name)}</span></div>`; }).join('')
+      || '<div class="empty">Nothing yet: + adds a thing to look after.</div>'}</div></div>`;
 }
+
+/* -------------------------------------------------------- an item's page --
+   The header: what it is, its name with ✏️, then its status (a tap shows the
+   others), tags and people in a row. ✏️ opens the name, status, tags, people
+   (a project: its budget target; a care item: its kind, info and secrets) and
+   Delete. Then the tabs: a request and a project have Checklist, Budget and
+   Updates; a care item Checklist, Updates, Info and Budget. */
+const TABS = { request:[['check', 'Checklist'], ['budget', 'Budget'], ['updates', 'Updates']],
+  project:[['check', 'Checklist'], ['budget', 'Budget'], ['updates', 'Updates']],
+  care:[['check', 'Checklist'], ['updates', 'Updates'], ['info', 'Info'], ['budget', 'Budget']] };
+function openPage(kind, id, tab){ ui.page = { kind, id, tab: tab || 'check', meta:false, rep:null, delArm:null, statPick:false, drag:null, pending:{}, shown:{} }; ui.focus = null; if (typeof scrollTo === 'function') scrollTo(0, 0); render(); }
+function newItem(kind){
+  const key = KEY_OF_KIND[kind], rows = S.live(key), it = S.add(key, { name:'', status:'To Do', order: S.nextOrder(rows), created: S.NOW(), kind: kind === 'care' ? 'other' : kind === 'project' ? 'room' : undefined }, true);
+  openPage(kind, it.id); ui.page.meta = true; ui.page.fresh = true; ui.focus = 'mName'; render();
+}
+/* Close: an item never named is not kept */
+function closePage(){ const P = ui.page; if (!P) return;
+  const it = S.byId(KEY_OF_KIND[P.kind], P.id), par = S.parentOf(P.kind, P.id);
+  if (it && !String(it.name).trim()) { const l = listOf(par); if (l) S.remove('L', l, true); S.remove(KEY_OF_KIND[P.kind], it, true); }
+  ui.page = null; render(); }
+function pageItem(){ const P = ui.page; if (!P) return null; const it = S.byId(KEY_OF_KIND[P.kind], P.id); return it && !it.deleted ? it : null; }
+function screenPage(){
+  const P = ui.page, it = pageItem(); if (!it) { ui.page = null; return BODY[ui.tab](); }
+  const par = S.parentOf(P.kind, it.id), l = listOf(par), steps = l ? stepsOf(l.id) : [], pr = progress(steps), armed = (k) => P.delArm === k;
+  const ups = S.updatesOf(par).length, nk = costsOf(par).length;
+  const tabs = TABS[P.kind], count = { check: pr.n ? pr.d + '/' + pr.n : '', budget: nk ? String(nk) : '', updates: ups ? String(ups) : '' };
+  const meta = P.meta ? `
+    <div class="metabox">
+      <div class="field"><label>Name</label><input id="mName" value="${esc(it.name)}" placeholder="${P.kind === 'request' ? 'What is to be dealt with' : P.kind === 'project' ? 'The project' : 'What to look after'}"></div>
+      <div class="field"><label>Status</label><div class="chips">${S.STATUS_PC.map((s) => `<button class="chip sm${it.status===s?' on':''}" data-mstat="${esc(s)}">${sdot(s)}${esc(s)}</button>`).join('')}</div></div>
+      ${P.kind !== 'care' ? `<div class="field"><label>Tags <span class="muted">comma-separated</span></label><input id="mTags" value="${esc((it.tags||[]).join(', '))}" autocapitalize="off"></div>
+      <div class="field"><label>People <span class="muted">comma-separated</span></label><input id="mPeople" value="${esc((it.people||[]).join(', '))}"></div>` : ''}
+      ${P.kind === 'project' ? `<div class="field"><label>Budget target</label><div class="li"><input class="a" id="mTarget" value="${esc(it.target)}" inputmode="decimal" placeholder="none"><button class="chip on sm" data-mcur="1">${S.SYM[it.cur || 'EUR']}</button></div></div>` : ''}
+      ${P.kind === 'care' ? `<div class="field"><label>Kind</label><div class="kinds">${Object.keys(S.CARE_KINDS).map((k) => `<button class="kind${it.kind===k?' on':''}" data-mkind="${k}"><svg viewBox="0 0 24 24">${S.CARE_KINDS[k].icon}</svg>${esc(S.CARE_KINDS[k].label)}</button>`).join('')}</div></div>
+      <div class="field"><label>Info <span class="muted">Label: value, one a line</span></label><textarea id="mInfo">${esc(it.info)}</textarea></div>
+      <div class="field"><label>Secrets <span class="muted">hidden until shown</span></label><textarea id="mSecrets">${esc(it.secrets)}</textarea></div>` : ''}
+      <div class="btnrow" style="margin-top:6px">${P.fresh ? '' : `<button class="btn danger${armed('item')?' arm':''}" data-mdel="1">${armed('item') ? 'Delete it?' : 'Delete'}</button>`}<button class="btn" data-mdone="1">Done</button></div>
+    </div>` : `
+    <div class="pkind">${P.kind === 'care' ? `<span class="cic sm">${S.careIcon(it)}</span>` : ''}${esc(LABEL[P.kind])}</div>
+    <div class="ptitle"><h2>${esc(it.name)}</h2><button class="gbtn" data-mopen="1" aria-label="Edit">✏️</button></div>
+    <div class="metarow"><button class="chip sm" data-mpick="1">${sdot(it.status)}${esc(it.status)}</button>${(it.tags||[]).map((g) => `<span class="cap">${esc(g)}</span>`).join('')}${(it.people||[]).map(capOf).join('')}</div>
+    ${P.statPick ? `<div class="spick">${S.STATUS_PC.filter((s) => s !== it.status).map((s) => `<button class="chip sm" data-mstat="${esc(s)}">${sdot(s)}${esc(s)}</button>`).join('')}</div>` : ''}`;
+  let body = '';
+  if (P.tab === 'check') body = l ? S.checklistHtml(l, P) : S.checklistHtml({ id:'' }, P);
+  if (P.tab === 'budget') body = S.budgetHtml(par, P, P.kind === 'project' ? it.target : null, it.cur);
+  if (P.tab === 'updates') body = S.updatesHtml(par, P);
+  if (P.tab === 'info') { const kv = S.kvLines(it.info), sec = S.kvLines(it.secrets);
+    body = (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
+      + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '')
+      || '<div class="empty">Nothing yet: ✏️ to add the brand, model, sizes, codes…</div>'; }
+  return `
+  <div class="page item">
+    ${meta}
+    <div class="ctabs">${tabs.map(([k, lab]) => `<button class="${P.tab===k?'on':''}" data-ptab="${k}">${lab}${count[k] ? `<span class="tn2">${esc(count[k])}</span>` : ''}</button>`).join('')}</div>
+    ${body}
+    <div class="stamp">${esc(LABEL[P.kind])}${it.created ? ' · Created ' + esc(S.dLabel(it.created)) : ''}${it.updated ? ' · Updated ' + esc(S.dLabel(it.updated)) : ''}</div>
+    <div class="closebar"><button class="btn close" data-pclose="1">Close</button></div>
+  </div>`;
+}
+function wirePage(){
+  const P = ui.page, it = pageItem(); if (!it) return;
+  const key = KEY_OF_KIND[P.kind], par = S.parentOf(P.kind, it.id), keep = () => { S.touch(key, it, true); };
+  const done = () => { P.delArm = null; render(); };
+  S.on('pclose', () => { settle(); closePage(); });
+  S.on('ptab', (k) => { settle(); P.tab = k; P.rep = null; done(); });
+  S.on('mopen', () => { P.meta = true; P.statPick = false; ui.focus = 'mName'; done(); });
+  S.on('mdone', () => { P.meta = false; P.fresh = false; done(); });
+  S.on('mpick', () => { P.statPick = !P.statPick; done(); });
+  S.on('mstat', (s) => { it.status = s; P.statPick = false; keep(); done(); });
+  S.field('mName', (v) => { it.name = v; const l = listOf(par); if (l) { l.title = v; S.touch('L', l, true); } keep(); });
+  S.field('mTags', (v) => { it.tags = S.list(v); keep(); });
+  S.field('mPeople', (v) => { it.people = S.list(v); keep(); });
+  S.field('mTarget', (v) => { const n = S.num(v); it.target = n == null ? '' : n; keep(); });
+  S.on('mcur', () => { it.cur = (it.cur || 'EUR') === 'EUR' ? 'USD' : 'EUR'; keep(); done(); });
+  S.on('mkind', (k) => { it.kind = k; if (!String(it.secrets||'').trim() && S.CARE_KINDS[k].secrets) it.secrets = S.CARE_KINDS[k].secrets; if (!String(it.readings||'').trim() && S.CARE_KINDS[k].readings) it.readings = S.CARE_KINDS[k].readings; keep(); done(); });
+  S.field('mInfo', (v) => { it.info = v; keep(); });
+  S.field('mSecrets', (v) => { it.secrets = v; keep(); });
+  S.on('msec', (i) => { P.shown[i] = !P.shown[i]; render(); });
+  S.on('mdel', () => S.twoTap(P, 'item', () => { const l = listOf(par); if (l) S.remove('L', l, true); S.remove(key, it, true); ui.page = null; render(); }));
+  if (P.tab === 'check') { const l = listFor(P.kind, it); S.wireChecklist(l, P); }
+  if (P.tab === 'budget') S.wireBudget(par, P);
+  if (P.tab === 'updates') S.wireUpdates(par, P);
+  /* what is half-typed counts, on a tab change and on Close */
+  function settle(){ if (P.pending.stIn) S.addStep(listFor(P.kind, it), P); if (P.pending.knIn || P.pending.kaIn) S.addCost(par, P); if (P.pending.upIn) S.addUpdate(par, P); }
+}
+
 function screenSettings(){
   const b = store.backend, st = S.syncState, io = ui.io;
   return `
@@ -100,6 +218,7 @@ function screenSettings(){
     <div class="btnrow" style="margin-top:10px"><button class="btn" data-reload="1">Hard reload</button></div>
   </div>`;
 }
+
 
 /* ---------------------------------------------------------------- render
    A redraw changes the page in place: what is the same stays, node for node,
@@ -129,6 +248,8 @@ function paint(el, html){
   const tmp = document.createElement('div'); tmp.innerHTML = html;
   morphKids(el, tmp);
 }
+
+const BODY = { today:screenToday, requests:() => screenList('requests'), projects:() => screenList('projects'), care:screenCare, settings:screenSettings };
 function render(){
   const at = ui.tab === 'settings' ? ui.last || 'today' : ui.tab;
   document.getElementById('nav').innerHTML = BAR.map(([k, label]) => `<button class="${at===k?'active':''}" data-tab="${k}"><span class="ico"><svg viewBox="0 0 24 24">${ICONS[k]}</svg></span>${label}</button>`).join('');
@@ -136,13 +257,19 @@ function render(){
   document.getElementById('setBtn').innerHTML = `<button class="hdrbtn${ui.tab==='settings'?' on':''}" data-tab="${ui.tab==='settings' ? at : 'settings'}" aria-label="Settings"><svg viewBox="0 0 24 24">${ICONS.gear}</svg></button>`;
   const sd = document.getElementById('syncDot');
   if (sd) sd.innerHTML = S.connected() && store.stale ? `<button class="chip sm on" data-reload="1" style="background:var(--bad);border-color:var(--bad)">Reload</button>` : S.connected() && store.dirty.length ? `<span class="syncdot">${store.dirty.length} waiting</span>` : '';
-  const body = { today:screenToday, requests:screenRequests, projects:screenProjects, care:screenCare, settings:screenSettings }[ui.tab] || screenToday;
-  paint(document.getElementById('tabs'), `<div class="tab">${body()}</div>`);
+  const body = ui.page && ui.tab !== 'settings' ? screenPage() : (BODY[ui.tab] || screenToday)();
+  paint(document.getElementById('tabs'), `<div class="tab">${body}</div>`);
   wire();
+  /* an update's box is as tall as its text */
+  const tabsEl = document.getElementById('tabs');
+  if (tabsEl && typeof tabsEl.querySelectorAll === 'function') tabsEl.querySelectorAll('.upd2 textarea, .metabox textarea').forEach((ta) => {
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }; fit(); if (!ta._fit) { ta._fit = true; ta.addEventListener('input', fit); } });
+  const fo = ui.focus || (ui.page && ui.page.focus);
+  if (fo) { ui.focus = null; if (ui.page) ui.page.focus = null; const f = document.getElementById(fo);
+    if (f && f.focus && (typeof document.activeElement === 'undefined' || document.activeElement !== f)) { f.focus(); try { const n = String(f.value||'').length; if (f.setSelectionRange) f.setSelectionRange(n, n); } catch (e) {} } }
 }
 S.render = render;
 
-/* Throw away this app's service worker and caches, then reload from the network. */
 async function hardReload(){
   try {
     if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === new URL('./', location.href).href) await r.unregister();
@@ -152,8 +279,23 @@ async function hardReload(){
 }
 const on = (attr, f) => document.querySelectorAll('[data-'+attr+']').forEach((el)=>el.onclick=(e)=>{ if (e && e.stopPropagation) e.stopPropagation(); return f(el.dataset[attr], el, e); });
 function wire(){
-  on('tab', (v) => { if (v !== 'settings') { ui.last = v; store.ui.tab = v; S.save(); } ui.tab = v; ui.io = null; render(); });
+  const on = S.on;
+  on('tab', (v) => { if (ui.page) { const P = ui.page; if (P.pending.stIn || P.pending.knIn || P.pending.kaIn || P.pending.upIn) { /* kept on the page: Close settles it */ } }
+    if (v !== 'settings') { ui.last = v; store.ui.tab = v; S.save(); if (v !== ui.tab || !ui.page) ui.page = null; else ui.page = null; }
+    ui.tab = v; ui.io = null; render(); });
   on('reload', hardReload);
+  /* Today's rows: the item's checklist; a list's rows and a care tile: the item's page */
+  on('topen', (v) => { const [kind, id] = v.split('|'); ui.tab = kind === 'request' ? 'requests' : kind === 'project' ? 'projects' : 'care'; store.ui.tab = ui.tab; S.save(); openPage(kind, id, 'check'); });
+  on('iopen', (v) => { const [kind, id] = v.split('|'); openPage(kind, id, 'check'); });
+  on('inew', (kind) => newItem(kind));
+  for (const scope of ['requests', 'projects']) if (ui.tab === scope && !ui.page) {
+    const L = listState(scope);
+    S.wireFilter(scope, L);
+    on('lsub', (k) => { L.sub = k; L.fopen = false; store.ui.lists = store.ui.lists || {}; store.ui.lists[scope] = { sub: L.sub, filter: L.filter, view: L.view, sort: L.sort }; S.save(); render(); });
+    on('lsort', (k) => { L.sort = k; store.ui.lists = store.ui.lists || {}; store.ui.lists[scope] = { sub: L.sub, filter: L.filter, view: L.view, sort: L.sort }; S.save(); render(); });
+  }
+  if (ui.page && ui.tab !== 'settings') wirePage();
+  /* settings */
   const u = document.getElementById('bkUrl'), k = document.getElementById('bkTok');
   if (u) u.oninput = () => { store.backend.url = u.value.trim(); S.save(); };
   if (k) k.oninput = () => { store.backend.token = k.value.trim(); S.save(); };
