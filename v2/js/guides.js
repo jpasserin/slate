@@ -72,5 +72,8 @@ async function loadPhoto(name){
 
 /* after a redraw: fetch the photos the page asked for */
 function loadWanted(){ const w = photoWant; photoWant = []; for (const n of new Set(w)) loadPhoto(n); }
-Object.assign(S, { md, loadWanted, PHOTO });
+/* a picture by its file name, as an <img> once it is here (a placeholder until then) */
+function photoTag(name, cap){ const p = PHOTO[name]; if (!p) photoWant.push(name);
+  return p && p.url ? `<img src="${esc(p.url)}" alt="${esc(cap || '')}">` : `<span class="ph sm">${p && p.err ? '!' : '…'}</span>`; }
+Object.assign(S, { md, loadWanted, PHOTO, photoTag });
 })(window.S2 = window.S2 || {});

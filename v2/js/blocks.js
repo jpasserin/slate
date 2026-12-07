@@ -95,10 +95,14 @@ function checklistHtml(list, P){
     ${pr.n ? progressBar(pr) : ''}
     ${steps.map((s) => `
     <div class="li${s.done?' done':''}${P.drag===s.id?' lift':''}" data-srow="${esc(s.id)}"><span class="drag l" data-sdrag="${esc(s.id)}">⠿</span><span class="ck${s.done?' on':''}" data-sck="${esc(s.id)}">${s.done?'✓':''}</span>
-      <input class="t" id="st-${esc(s.id)}" value="${esc(s.text)}"><input class="d" type="date" id="sd-${esc(s.id)}" value="${esc(s.due)}"><button class="rp${s.repeat?' on':''}" data-srep="${esc(s.id)}" aria-label="Repeat">↻</button>${xBtn('sx', s.id, P.delArm==='S:'+s.id)}</div>
+      <input class="t" id="st-${esc(s.id)}" value="${esc(s.text)}"><input class="d" type="date" id="sd-${esc(s.id)}" value="${esc(s.due)}"><button class="rp${s.repeat?' on':''}" data-srep="${esc(s.id)}" aria-label="Repeat">↻</button>${pinBtn('S:' + s.id)}${xBtn('sx', s.id, P.delArm==='S:'+s.id)}</div>
     ${s.repeat && P.rep!==s.id ? `<div class="rept ed" data-srep="${esc(s.id)}">↻ ${esc(S.repeatText(s.repeat))}${s.last ? ' · last ' + esc(S.dLabel(s.last)) : ''}</div>` : ''}${P.rep===s.id ? repeatPanel(s) : ''}`).join('')}
     <div class="li new"><span class="drag l" style="visibility:hidden">⠿</span><span class="ck" style="opacity:.35"></span><input id="stIn" value="${esc(P.pending.stIn||'')}" placeholder="Add a step" enterkeyhint="done"></div>`;
 }
+/* the guide pinned to a line (a step "S:id", a cost "K:id"), if any: a book that opens it */
+const pinnedOf = (key) => S.live('G').find((g) => g.pinned === key) || null;
+const pinBtn = (key) => { const g = pinnedOf(key); return g ? `<button class="pinb" data-gpin="${esc(g.id)}" aria-label="Guide: ${esc(g.title)}"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></button>` : ''; };
+const wirePins = (P) => on('gpin', (id) => { P.tab = 'guides'; P.section = null; P.gfocus = id; S.render(); });
 function wireChecklist(list, P){
   const steps = S.stepsOf(list.id), byId = (id) => steps.find((s) => s.id === id);
   const done = () => { P.delArm = null; S.render(); };
@@ -128,6 +132,7 @@ function wireChecklist(list, P){
     on('proff', () => { R.repeat = null; R.last = ''; P.rep = null; keep(); });
   }
   dragRows(P, 'sdrag', 'srow', 'S', () => S.stepsOf(list.id));
+  wirePins(P);
 }
 /* what is half-typed in the empty line becomes a step */
 function addStep(list, P){ const v = String(P.pending.stIn||'').trim(); if (!v) return false;
@@ -138,18 +143,24 @@ function addStep(list, P){ const v = String(P.pending.stIn||'').trim(); if (!v) 
    target (projects), what is Left of it. */
 function budgetHtml(parent, P, target, tcur){
   const ks = S.costsOf(parent).sort(byOrder), b = S.budget(ks), cur = newCur(ks, P, tcur), t = S.num(target);
-  const cs = Object.keys(b).length ? Object.keys(b) : t != null ? [tcur || 'EUR'] : [];
+  const cs = Object.keys(b).length ? Object.keys(b) : t != null ? [tcur || 'EUR'] : [], yr = yearly(ks);
+  /* what each kind of cost adds up to */
+  const byKind = {}; for (const c of ks) { const v = S.num(c.amount); if (v == null) continue; const k = String(c.category || '').trim(), cc = c.cur || 'EUR'; (byKind[k] = byKind[k] || {})[cc] = S.r2(((byKind[k] || {})[cc] || 0) + v); }
+  const kinds = Object.keys(byKind).sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b)).map((k) => [k, Object.keys(byKind[k]).map((c) => S.money(byKind[k][c], c)).join(' · ')]);
   const row = (label, f, cls) => `<div class="brow ${cls}"><span>${label}</span><span>${cs.map((c) => esc(S.money(f(b[c] || { total:0, paid:0, due:0 }, c), c))).join(' · ')}</span></div>`;
   return `
     ${ks.map((c) => `
     <div class="li${c.paid?' paid':''}${P.drag===c.id?' lift':''}" data-krow="${esc(c.id)}"><span class="drag l" data-kdrag="${esc(c.id)}">⠿</span><span class="ck${c.paid?' on':''}" data-kpaid="${esc(c.id)}">${c.paid?'✓':''}</span>
       <input class="t" id="kn-${esc(c.id)}" value="${esc(c.name)}" placeholder="What"><input class="a" id="ka-${esc(c.id)}" value="${esc(c.amount)}" inputmode="decimal" placeholder="0.00">
-      <button class="chip on sm" data-kcur="${esc(c.id)}">${S.SYM[c.cur||'EUR']}</button>${xBtn('kx', c.id, P.delArm==='K:'+c.id)}</div>`).join('')}
+      <button class="chip on sm" data-kcur="${esc(c.id)}">${S.SYM[c.cur||'EUR']}</button><button class="rp${P.kmore===c.id || c.every || c.category || c.link ? ' on' : ''}" data-kmore="${esc(c.id)}" aria-label="More">⋯</button>${pinBtn('K:' + c.id)}${xBtn('kx', c.id, P.delArm==='K:'+c.id)}</div>
+    ${(c.category || c.every) && P.kmore !== c.id ? `<div class="rept ed" data-kmore="${esc(c.id)}">${esc([c.category, c.every ? '↻ ' + everyText(c.every) : ''].filter(Boolean).join(' · '))}</div>` : ''}${costMore(c, P)}`).join('')}
     <div class="li new"><span class="drag l" style="visibility:hidden">⠿</span><span class="ck" style="opacity:.35"></span><input class="t" id="knIn" value="${esc(P.pending.knIn||'')}" placeholder="Add a cost" enterkeyhint="next"><input class="a" id="kaIn" value="${esc(P.pending.kaIn||'')}" inputmode="decimal" placeholder="0.00" enterkeyhint="done"><button class="chip on sm" data-knewcur="1" aria-label="Currency">${S.SYM[cur]}</button><span class="x" style="visibility:hidden">×</span></div>
     <div class="hint" style="margin:2px 0 0 52px">Tick what is paid.</div>
     ${cs.length ? `<div class="btot">${t != null ? `<div class="brow"><span>Budget</span><span>${esc(S.money(t, tcur || 'EUR'))}</span></div>` : ''}
       ${row('Total', (x) => x.total, '')}${row('Paid', (x) => x.paid, 'paid')}${row('To pay', (x) => x.due, 'due')}
-      ${t != null ? row('Left', (x, c) => c === (tcur || 'EUR') ? S.r2(t - x.total) : 0, (b[tcur || 'EUR'] || { total:0 }).total > t ? 'over' : 'left') : ''}</div>` : ''}`;
+      ${t != null ? row('Left', (x, c) => c === (tcur || 'EUR') ? S.r2(t - x.total) : 0, (b[tcur || 'EUR'] || { total:0 }).total > t ? 'over' : 'left') : ''}
+      ${Object.keys(yr).length ? `<div class="brow year"><span>Per year</span><span>${Object.keys(yr).map((c) => esc(S.money(yr[c], c))).join(' · ')}</span></div>` : ''}</div>
+      ${kinds.length > 1 || (kinds.length === 1 && kinds[0][0]) ? `<div class="bkinds">${kinds.map(([k, v]) => `<span>${esc(k || 'Other')} <b>${esc(v)}</b></span>`).join('')}</div>` : ''}` : ''}`;
 }
 /* the currency the empty line adds in: the one picked there, else the last line's, else the target's */
 const newCur = (ks, P, tcur) => P.pending.cur || (ks.length ? ks[ks.length-1].cur || 'EUR' : tcur || 'EUR');
@@ -171,6 +182,9 @@ function wireBudget(parent, P){
   on('knewcur', () => { P.pending.cur = newCur(S.costsOf(parent).sort(byOrder), P, 'EUR') === 'EUR' ? 'USD' : 'EUR'; S.render(); });
   on('kcur', (id) => { const c = byId(id); if (!c) return; c.cur = (c.cur || 'EUR') === 'EUR' ? 'USD' : 'EUR'; S.touch('K', c, true); done(); });
   on('kx', (id) => twoTap(P, 'K:' + id, () => { const c = byId(id); if (c) S.remove('K', c, true); done(); }));
+  on('kmore', (id) => { P.kmore = P.kmore === id ? null : id; done(); });
+  on('kevery', (v) => { const [id, u] = v.split('|'), c = byId(id); if (!c) return; c.every = u === 'none' ? null : everyRule(c.every ? c.every.n : 1, u); S.touch('K', c, true); done(); });
+  wireCostMore(ks, P); wirePins(P);
   dragRows(P, 'kdrag', 'krow', 'K', () => S.costsOf(parent).sort(byOrder));
 }
 
@@ -181,19 +195,32 @@ const updatesOf = (parent) => S.all('U').map((u, i) => [u, i]).filter(([u]) => !
   .sort(([a, i], [b, j]) => String(b.date).localeCompare(String(a.date)) || String(b.updated).localeCompare(String(a.updated)) || j - i).map(([u]) => u);
 function updatesHtml(parent, P){
   return `
-    <div class="addupd"><textarea id="upIn" placeholder="What happened…">${esc(P.pending.upIn||'')}</textarea><button class="btn primary" data-upadd="1">Add</button></div>
+    <div class="addupd"><textarea id="upIn" placeholder="What happened…">${esc(P.pending.upIn||'')}</textarea><div class="upbtns"><button class="btn primary" data-upadd="1">Add</button><button class="btn cam" data-upcam="1" aria-label="Add a photo"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
+    <input type="file" id="upFile" accept="image/*" style="display:none">
+    ${(P.pending.upPics || []).length || P.upMsg ? `<div class="thumbs">${(P.pending.upPics || []).map((id) => thumb(id)).join('')}${P.upMsg ? `<div class="status ${P.upMsg.bad ? 'bad' : 'ok'}">${esc(P.upMsg.msg)}</div>` : ''}</div>` : ''}
     ${updatesOf(parent).map((u) => `
-    <div class="li upd2"><span class="when">${esc(u.date ? S.dLabel(u.date) : '')}</span><textarea id="up-${esc(u.id)}">${esc(u.text)}</textarea>${xBtn('upx', u.id, P.delArm==='U:'+u.id)}</div>`).join('')
+    <div class="li upd2"><span class="when">${esc(u.date ? S.dLabel(u.date) : '')}</span><div class="upbody"><textarea id="up-${esc(u.id)}">${esc(u.text)}</textarea>${(u.pictures || []).length ? `<div class="thumbs">${u.pictures.map((id) => thumb(id)).join('')}</div>` : ''}</div>${xBtn('upx', u.id, P.delArm==='U:'+u.id)}</div>`).join('')
       || '<div class="empty">No update yet.</div>'}`;
 }
-function addUpdate(parent, P){ const v = String(P.pending.upIn||'').replace(/\s+$/, ''); if (!v.trim()) return false;
-  S.add('U', { parent, date: S.TODAY(), text: v }, true); P.pending.upIn = ''; return true; }
+function addUpdate(parent, P){ const v = String(P.pending.upIn||'').replace(/\s+$/, ''), pics = P.pending.upPics || []; if (!v.trim() && !pics.length) return false;
+  S.add('U', { parent, date: S.TODAY(), text: v, pictures: pics.slice() }, true); P.pending.upIn = ''; P.pending.upPics = []; P.upMsg = null; return true; }
+/* a picture as a small square (it opens the picture full size) */
+const thumb = (id) => { const pic = S.byId('I', id); if (!pic || pic.deleted) return ''; return `<button class="thumb" data-picopen="${esc(id)}">${S.photoTag(pic.file, pic.caption || '')}</button>`; };
 function wireUpdates(parent, P){
   const ups = updatesOf(parent), done = () => { P.delArm = null; S.render(); };
   ups.forEach((u) => field('up-' + u.id, (v) => { u.text = v; S.touch('U', u, true); }));
   field('upIn', (v) => { P.pending.upIn = v; });
   on('upadd', () => { if (addUpdate(parent, P)) done(); });
   on('upx', (id) => twoTap(P, 'U:' + id, () => { const u = ups.find((x) => x.id === id); if (u) S.remove('U', u, true); done(); }));
+  /* a photo: picked or taken, made small, sent to Drive, waiting for Add */
+  const f = document.getElementById('upFile');
+  on('upcam', () => { if (!S.connected()) { P.upMsg = { msg: 'Connect the sheet to add photos.', bad: true }; S.render(); return; } if (f) f.click(); });
+  if (f) f.onchange = async () => { const file = f.files && f.files[0]; f.value = ''; if (!file) return;
+    P.upMsg = { msg: 'Sending the photo…' }; S.render();
+    try { const it = S.pageItemName ? S.pageItemName() : 'Slate', pic = await uploadPicture(parent, it, stamp() + '.jpg', 'image/jpeg', await shrink(file));
+      (P.pending.upPics = P.pending.upPics || []).push(pic.id); P.upMsg = null; }
+    catch (e) { P.upMsg = { msg: e.message, bad: true }; }
+    S.render(); };
 }
 
 /* --------------------------------------------------------------- filter --
@@ -270,6 +297,109 @@ function wireFilter(scope, L){
     const v = S.byId('V', id); if (v) S.remove('V', v, true); L.delArm = null; L.view = 'all'; L.filter = blankFilter(); keep(); });
 }
 
+
+/* ---------------------------------------------------------------- links --
+   A link is a web address, or a file in your Drive given by its path
+   ("Maison/Factures/Lit.pdf", or "drive:..." to be sure): the script finds it
+   and keeps its Drive address; a tap opens it (signed in to Drive). */
+const LINK_STATE = {};           /* id -> { busy, err } while a Drive path is looked up */
+const isDrivePath = (v) => { v = String(v || '').trim(); if (/^drive:/i.test(v)) return true;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v) || /^www\./i.test(v) || /^[^/\s]+\.[a-z]{2,}(\/|$)/i.test(v)) return false;
+  return v.includes('/') || /\.[a-z0-9]{2,5}$/i.test(v); };
+const linksOf = (parent) => S.live('N').filter((l) => l.parent === parent).sort(byOrder);
+const linkHref = (l) => /^https?:\/\//i.test(l.url || '') ? l.url : '';
+const linkLabel = (l) => l.label || (l.path ? l.path.split('/').pop() : S.siteOf(l.url) || l.url);
+const DRIVE_ICON = '<svg viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l8 17M16 3L6 20M2 13h20"/></svg>';
+const WEB_ICON = '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+/* a Drive path not yet looked up: the script turns it into the file's address */
+async function resolveLink(l){
+  const st = LINK_STATE[l.id] || (LINK_STATE[l.id] = {});
+  if (!l.path || l.url || st.busy || st.err || !S.connected() || !S.BK || !S.BK.resolve) return;
+  st.busy = true;
+  try { const j = await S.BK.resolve(S.store.backend, l.path); Object.assign(l, { url: j.url, driveId: j.id, type: j.type }); if (!l.label) l.label = j.name; S.touch('N', l, true); }
+  catch (e) { st.err = e.message; }
+  st.busy = false; S.render();
+}
+function addLink(parent, v){
+  v = String(v || '').trim(); if (!v) return null;
+  const order = nextOrder(linksOf(parent));
+  if (isDrivePath(v)) { const path = v.replace(/^drive:\s*/i, '').replace(/^\/+/, ''); const l = S.add('N', { parent, order, path, type: 'drive', label: path.split('/').pop() }, true); resolveLink(l); return l; }
+  const url = S.linkUrl(v); return S.add('N', { parent, order, url, type: 'web', label: S.siteOf(url) }, true);
+}
+function linkRow(l){
+  const st = LINK_STATE[l.id] || {}, href = linkHref(l);
+  if (l.path && !l.url) resolveLink(l);
+  const note = l.path && !l.url ? (st.err ? st.err : S.connected() ? 'Looking it up in your Drive…' : 'Found in your Drive once the sheet is connected.') : '';
+  return { href, note, icon: l.path ? DRIVE_ICON : WEB_ICON };
+}
+function linksHtml(parent, P){
+  return `<div class="sec">Links</div>
+    ${linksOf(parent).map((l) => { const r = linkRow(l);
+      return `<div class="li lrow"><span class="lic">${r.icon}</span><input class="t" id="lk-${esc(l.id)}" value="${esc(l.label)}" placeholder="${esc(l.path || l.url)}">${
+        r.href ? `<a class="go" href="${esc(r.href)}" target="_blank" rel="noopener noreferrer" aria-label="Open">↗</a>` : ''}${xBtn('lx', l.id, P.delArm === 'N:' + l.id)}</div>${r.note ? `<div class="lnote">${esc(r.note)}</div>` : ''}`; }).join('')}
+    <div class="li new"><input id="lkIn" value="${esc(P.pending.lkIn || '')}" placeholder="Paste a link, or a Drive path: Maison/Factures/Lit.pdf" autocapitalize="off" autocorrect="off" enterkeyhint="done"></div>`;
+}
+function wireLinks(parent, P){
+  const ls = linksOf(parent), done = () => { P.delArm = null; S.render(); };
+  ls.forEach((l) => field('lk-' + l.id, (v) => { l.label = v; S.touch('N', l, true); }));
+  const a = document.getElementById('lkIn');
+  if (a) { a.oninput = () => { P.pending.lkIn = a.value; };
+    a.onkeydown = (e) => { if (e.key !== 'Enter') return; if (e.preventDefault) e.preventDefault(); addLink(parent, P.pending.lkIn); P.pending.lkIn = ''; P.focus = 'lkIn'; done(); }; }
+  on('lx', (id) => twoTap(P, 'N:' + id, () => { const l = ls.find((x) => x.id === id); if (l) S.remove('N', l, true); done(); }));
+}
+/* the links as chips that open (the summary) */
+const linkChips = (parent) => linksOf(parent).map((l) => { const r = linkRow(l);
+  return r.href ? `<a class="lchip" href="${esc(r.href)}" target="_blank" rel="noopener noreferrer">${r.icon}${esc(linkLabel(l))}</a>` : `<span class="lchip off">${r.icon}${esc(linkLabel(l))}</span>`; }).join('');
+
+/* ------------------------------------------------------- budget extras --
+   A line can say what kind of cost it is (a category), where to buy it (a
+   link) and that it comes back (every N weeks, months, years): those add up to
+   what it costs a year. */
+const PER_YEAR = { day: 365, week: 52, month: 12, year: 1 };
+const perYear = (c) => c.every && PER_YEAR[c.every.unit] ? PER_YEAR[c.every.unit] / Math.max(1, +c.every.n || 1) : 0;
+/* a cost's rule in words: "every 2 months" (the day it falls on means nothing for a cost) */
+const everyText = (e) => e ? 'every ' + (e.n > 1 ? e.n + ' ' : '') + e.unit + (e.n > 1 ? 's' : '') : '';
+const everyRule = (n, unit) => S.canon({ n: n, unit, days: [], by: 'date', day: 1, nth: 1, wd: 0, month: 1 });
+function yearly(costs){ const out = {}; for (const c of costs) { const v = S.num(c.amount), k = perYear(c); if (v == null || !k) continue; const cur = c.cur || 'EUR'; out[cur] = S.r2((out[cur] || 0) + v * k); } return out; }
+function costMore(c, P){
+  if (P.kmore !== c.id) return '';
+  const e = c.every;
+  return `<div class="reppanel">
+    <div class="rrow"><span>Kind</span><input id="kc-${esc(c.id)}" value="${esc(c.category)}" class="wide" placeholder="Maintenance, Furniture…"></div>
+    <div class="rrow"><span>Link</span><input id="kl-${esc(c.id)}" value="${esc(c.link)}" class="wide" placeholder="the shop's page" inputmode="url" autocapitalize="off">${linkHref({ url: S.linkUrl(c.link) }) ? `<a class="go" href="${esc(S.linkUrl(c.link))}" target="_blank" rel="noopener noreferrer">↗</a>` : ''}</div>
+    <div class="rrow"><span>Every</span>${e ? `<input id="kn-${esc(c.id)}" inputmode="numeric" value="${e.n}">` : ''}${['none', 'week', 'month', 'year'].map((u) => `<button class="chip sm${(e ? e.unit : 'none') === u ? ' on' : ''}" data-kevery="${esc(c.id)}|${u}">${u === 'none' ? 'once' : u + (e && e.n > 1 ? 's' : '')}</button>`).join('')}</div>
+    ${e ? `<div class="rrow"><span class="muted">${esc(everyText(e))} · ${esc(S.money(S.r2((S.num(c.amount) || 0) * perYear(c)), c.cur || 'EUR'))} a year</span></div>` : ''}
+  </div>`;
+}
+function wireCostMore(ks, P){
+  const c = ks.find((x) => x.id === P.kmore); if (!c) return;
+  field('kc-' + c.id, (v) => { c.category = v; S.touch('K', c, true); });
+  field('kl-' + c.id, (v) => { c.link = v.trim(); S.touch('K', c, true); });
+  field('kn-' + c.id, (v) => { const n = parseInt(v, 10); if (n > 0 && c.every) { c.every = everyRule(Math.min(n, 99), c.every.unit); S.touch('K', c, true); S.render(); } });
+}
+
+/* ------------------------------------------------------ photos, uploaded --
+   A photo taken or picked on the phone: made smaller (1600 px, JPEG), sent
+   to the Drive photo folder through the script (a sub-folder per item), and
+   kept as a Picture of the item. */
+const folderName = (s) => String(s || 'Slate').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .()'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Slate';
+async function uploadPicture(parent, folder, name, type, base64, more){
+  if (!S.connected()) throw new Error('Connect the sheet to add photos.');
+  const j = await S.BK.addPhoto(S.store.backend, folderName(folder), name, type, base64);
+  return S.add('I', Object.assign({ parent, file: j.file, tag: 'Photo', taken: S.TODAY(), order: nextOrder(S.live('I').filter((p) => p.parent === parent)) }, more || {}), true);
+}
+/* a File from an <input type=file> to a small JPEG, base64 */
+function shrink(file, max){
+  max = max || 1600;
+  return new Promise((res, rej) => { const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      res(cv.toDataURL('image/jpeg', .85).split(',')[1]); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Not a picture.')); }; img.src = url; });
+}
+const stamp = () => { const d = new Date(); return S.ymd(d) + ' ' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0'); };
+
+Object.assign(S, { isDrivePath, linksOf, linkHref, linkLabel, addLink, linksHtml, wireLinks, linkChips, resolveLink, perYear, yearly, everyRule, uploadPicture, folderName, pinnedOf, thumb });
 Object.assign(S, { CARE_KINDS, kindOf, careIcon, on, field, xBtn, twoTap, byOrder, nextOrder, moveRow, progressBar,
   checklistHtml, wireChecklist, addStep, budgetHtml, wireBudget, addCost, updatesOf, updatesHtml, wireUpdates, addUpdate,
   KINDS, blankFilter, filterOn, filterKey, matches, filterMenu, filterChips, viewsOf, viewsBar, wireFilter });

@@ -357,6 +357,32 @@
   .sumpart .ibar{display:flex;align-items:center;gap:8px} .sumpart .ibar .bbar{flex:1;margin:0} .sumpart .pn{font-size:11px;color:var(--muted)}
   .sumpart .next{font-size:13.5px;margin-top:5px;line-height:1.4;white-space:pre-wrap}
   .gtitle{font-size:17px;margin:10px 0 8px}
+  /* links */
+  .lrow .lic svg,.lchip svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .lrow .lic{color:var(--muted);display:inline-flex} .lnote{font-size:11.5px;color:var(--muted);margin:-2px 0 6px 22px}
+  .lchips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+  .lchip{display:inline-flex;align-items:center;gap:5px;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:4px 10px;color:var(--accent2);text-decoration:none;font-size:12.5px;font-weight:600}
+  .lchip.off{color:var(--muted)}
+  /* guides written here */
+  .gbar{display:flex;justify-content:space-between;align-items:center} .gadd{margin:6px 0 4px} .gnew{margin-top:12px}
+  .gsec.focus{color:var(--accent2)} .pinl{text-transform:none;letter-spacing:0;font-weight:400}
+  textarea.tall{min-height:240px;font-size:13.5px;line-height:1.45}
+  .pinb{background:none;border:0;color:var(--accent2);padding:0 2px;cursor:pointer;display:inline-flex} .pinb svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* budget extras */
+  .reppanel input.wide{width:auto;flex:1;text-align:left}
+  .brow.year span:last-child{color:var(--accent2)} .bkinds{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin:6px 2px 0} .bkinds b{color:var(--txt)}
+  /* photos */
+  .addupd .upbtns{display:flex;flex-direction:column;gap:6px} .btn.cam{padding:6px 10px} .btn.cam svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .upbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+  .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .thumb{width:64px;height:64px;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:var(--bg2);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .ph.sm{padding:0;border:0;background:none;font-size:14px}
+  .viewer{position:fixed;inset:0;z-index:60;background:rgba(5,6,10,.96);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom))}
+  .viewer .vtop{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px} .viewer .vtop span{flex:1}
+  .viewer .vclose{background:none;border:1px solid var(--line);color:var(--txt);border-radius:8px;width:34px;height:30px;font-size:18px;cursor:pointer}
+  .viewer .vimg{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;margin:10px 0} .viewer .vimg img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+  .viewer .vnav{display:flex;align-items:center;justify-content:center;gap:16px} .viewer .vnav .btn{flex:0 0 56px}
   .lv{display:inline-block;margin-right:8px;font-size:12.5px;color:var(--muted)} .lv b{color:var(--txt)} .lv.bad b{color:var(--bad)}
   .page.item .upd{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);align-items:flex-start} .page.item .upd .info{flex:1;min-width:0}
   /* a step: its text gets the room; the date stays small */
@@ -373,14 +399,14 @@
   <div id="tabs"></div>
 </div>
 <nav id="nav"></nav>
-<script src="backend.js?v=8"></script>
-<script src="js/util.js?v=8"></script>
-<script src="js/model.js?v=8"></script>
-<script src="js/store.js?v=8"></script>
-<script src="js/blocks.js?v=8"></script>
-<script src="js/guides.js?v=8"></script>
-<script src="js/readings.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="backend.js?v=9"></script>
+<script src="js/util.js?v=9"></script>
+<script src="js/model.js?v=9"></script>
+<script src="js/store.js?v=9"></script>
+<script src="js/blocks.js?v=9"></script>
+<script src="js/guides.js?v=9"></script>
+<script src="js/readings.js?v=9"></script>
+<script src="js/app.js?v=9"></script>
 <script>S2.BK = window.Slate2Backend; S2.boot();</script>
 </body>
 </html>

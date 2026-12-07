@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 8;
+S.APP_VERSION = 9;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -187,10 +187,10 @@ function screenPage(){
     ${P.statPick ? `<div class="spick">${S.STATUS_PC.filter((s) => s !== it.status).map((s) => `<button class="chip sm" data-mstat="${esc(s)}">${sdot(s)}${esc(s)}</button>`).join('')}</div>` : ''}`;
   let body = '';
   if (P.tab === 'summary') body = summaryHtml(P, it, par, steps, pr, upList);
-  if (P.tab === 'guides') body = guidesHtml(P, gs);
+  if (P.tab === 'guides') body = guidesHtml(P, gs, it, par);
   if (P.tab === 'check') body = l ? S.checklistHtml(l, P) : S.checklistHtml({ id:'' }, P);
   if (P.tab === 'budget') body = S.budgetHtml(par, P, P.kind === 'project' ? it.target : null, it.cur);
-  if (P.tab === 'updates') body = S.updatesHtml(par, P);
+  if (P.tab === 'updates') body = S.updatesHtml(par, P) + S.linksHtml(par, P);
   if (P.tab === 'data') body = S.dataHtml(it, P);
   return `
   <div class="page item">
@@ -217,6 +217,7 @@ function summaryHtml(P, it, par, steps, pr, ups){
     ${String(it.description||'').trim() ? `<div class="desc">${esc(it.description)}</div>` : ''}
     ${pr.n ? part('check', 'Checklist', `<div class="ibar">${S.progressBar(pr)}<span class="pn">${pr.d}/${pr.n}</span></div>` + (nx ? `<div class="next"><span class="muted">Next:</span> ${esc(nx.text || '(no text)')}${nx.due ? ` <span class="when ${S.dueClass(nx.due)}">${esc(S.dLabel(nx.due))}</span>` : ''}</div>` : '<div class="next muted">All done.</div>')) : ''}
     ${x.total || t != null ? part('budget', 'Budget', `<div class="ibar">${S.progressBar({ pct: bpct })}<span class="pn">${bpct}%</span></div><div class="next">${esc(S.money(x.paid, cur))} paid${t != null ? ' of ' + esc(S.money(t, cur)) : ' of ' + esc(S.money(x.total, cur))}${x.due ? ' · ' + esc(S.money(x.due, cur)) + ' to pay' : ''}</div>`) : ''}
+    ${S.linksOf(par).length ? `<div class="sec">Links</div><div class="lchips">${S.linkChips(par)}</div>` : ''}
     ${last ? part('updates', 'Last update', `<div class="next"><span class="when">${esc(S.dLabel(last.date))}</span> ${esc(last.text.length > 220 ? last.text.slice(0, 220) + '…' : last.text)}</div>`) : ''}
     ${P.kind === 'care' ? lastCheck(it) : ''}
     ${P.kind === 'care' ? S.wifiHtml(it, P) : ''}
@@ -231,20 +232,55 @@ function lastCheck(c){
     return `<span class="lv ${ok === false ? 'bad' : ''}">${esc(k)} <b>${esc(v)}</b>${x && x.unit ? ' ' + esc(x.unit) : ''}</span>`; }).join(' ')}</div></div>`;
 }
 /* Guides: each guide and its sections; a section opens to read, with the one before and after */
-function guidesHtml(P, gs){
+/* Guides: each guide, its sections and links. A guide can be pinned to a step
+   or a cost line (a book shows on that line). ✏️ on a guide: its title, what it
+   is pinned to, its links, Delete. A section opens to read, with the one before
+   and after; Edit there: its title and its text (Markdown). */
+function guidesHtml(P, gs, it, par){
+  const armed = (k) => P.delArm === k;
   const h = P.section ? S.byId('H', P.section) : null;
   if (h && !h.deleted) { const all = sectionsOf(h.guide), i = all.findIndex((x) => x.id === h.id), g = S.byId('G', h.guide), prev = all[i-1], next = all[i+1];
-    return `<div class="guide"><button class="chip sm" data-gsback="1">‹ ${esc(g ? g.title : 'Guide')}</button>
-      <h3 class="gtitle">${esc(h.order ? h.order + '. ' : '')}${esc(h.title)}</h3>${S.md(h.text)}
+    if (P.sedit) return `<div class="guide"><button class="chip sm" data-gsback="1">‹ ${esc(g ? g.title : 'Guide')}</button>
+      <div class="field"><label>Title</label><input id="hTitle" value="${esc(h.title)}"></div>
+      <div class="field"><label>Text <span class="muted">Markdown: - lists, **bold**, > a note, | a | b | tables, ![caption](photo.jpg)</span></label><textarea id="hText" class="tall">${esc(h.text)}</textarea></div>
+      <div class="btnrow"><button class="btn danger${armed('H:'+h.id)?' arm':''}" data-hdel="${esc(h.id)}">${armed('H:'+h.id) ? 'Delete it?' : 'Delete'}</button><button class="btn" data-hdone="1">Done</button></div></div>`;
+    return `<div class="guide"><div class="gbar"><button class="chip sm" data-gsback="1">‹ ${esc(g ? g.title : 'Guide')}</button><button class="chip sm" data-hedit="1">Edit</button></div>
+      <h3 class="gtitle">${esc(h.order ? h.order + '. ' : '')}${esc(h.title)}</h3>${S.md(h.text) || '<div class="empty">Nothing written yet: Edit.</div>'}
       <div class="btnrow" style="margin-top:14px">${prev ? `<button class="btn" data-gsopen="${esc(prev.id)}">‹ ${esc(prev.title)}</button>` : ''}${next ? `<button class="btn" data-gsopen="${esc(next.id)}">${esc(next.title)} ›</button>` : ''}</div></div>`; }
-  return gs.map((g) => `<div class="sec">${esc(g.title)}</div>${sectionsOf(g.id).map((x) => `<div class="trow" data-gsopen="${esc(x.id)}"><span class="gnum">${esc(x.order)}</span><span class="tn">${esc(x.title)}</span><span class="chev">›</span></div>`).join('') || '<div class="empty">No section yet.</div>'}`).join('')
-    || '<div class="empty">No guide yet.</div>';
+  const steps = (listOf(par) ? stepsOf(listOf(par).id) : []), costs = costsOf(par).sort(S.byOrder);
+  const pinLabel = (k) => { const [t, id] = String(k || '').split(':'), r = t === 'S' ? steps.find((x) => x.id === id) : t === 'K' ? costs.find((x) => x.id === id) : null; return r ? (t === 'S' ? 'Step: ' + r.text : 'Cost: ' + r.name) : ''; };
+  const one = (g) => {
+    const head = P.gedit === g.id ? `
+      <div class="metabox">
+        <div class="field"><label>Title</label><input id="gTitle" value="${esc(g.title)}"></div>
+        <div class="field"><label>Pinned to <span class="muted">a book shows on that line</span></label><select id="gPin"><option value="">Nothing</option>${
+          steps.map((x) => `<option value="S:${esc(x.id)}"${g.pinned === 'S:' + x.id ? ' selected' : ''}>Step: ${esc(x.text)}</option>`).join('')}${
+          costs.map((x) => `<option value="K:${esc(x.id)}"${g.pinned === 'K:' + x.id ? ' selected' : ''}>Cost: ${esc(x.name)}</option>`).join('')}</select></div>
+        ${S.linksHtml('guide:' + g.id, P)}
+        <div class="btnrow" style="margin-top:8px"><button class="btn danger${armed('G:'+g.id)?' arm':''}" data-gdel="${esc(g.id)}">${armed('G:'+g.id) ? 'Delete the guide?' : 'Delete'}</button><button class="btn" data-gdone="1">Done</button></div>
+      </div>` : `<div class="sec gsec${P.gfocus === g.id ? ' focus' : ''}"><span>${esc(g.title)}${g.pinned && pinLabel(g.pinned) ? ` <span class="muted pinl">· ${esc(pinLabel(g.pinned))}</span>` : ''}</span><button class="chip sm" data-gedit="${esc(g.id)}">✏️</button></div>
+      ${S.linksOf('guide:' + g.id).length ? `<div class="lchips">${S.linkChips('guide:' + g.id)}</div>` : ''}`;
+    return head + sectionsOf(g.id).map((x) => `<div class="trow" data-gsopen="${esc(x.id)}"><span class="gnum">${esc(x.order)}</span><span class="tn">${esc(x.title || 'Untitled')}</span><span class="chev">›</span></div>`).join('')
+      + `<button class="chip sm add gadd" data-hadd="${esc(g.id)}">+ Section</button>`;
+  };
+  return (gs.map(one).join('') || '<div class="empty">No guide yet.</div>')
+    + `<div class="li new gnew"><input id="gIn" value="${esc(P.pending.gIn || '')}" placeholder="A new guide: its title, then Enter" enterkeyhint="done"></div>`;
 }
+S.pageItemName = () => (pageItem() || {}).name || 'Slate';
+/* a picture full screen: its caption, tag and day; ‹ › to the others of the same list */
+function viewerHtml(){
+  const V = ui.viewer, pic = V && S.byId('I', V.ids[V.i]); if (!pic) return '';
+  return `<div class="viewer"><div class="vtop"><span>${esc([pic.caption, pic.tag, pic.group, pic.taken ? S.dLabel(pic.taken) : ''].filter(Boolean).join(' · '))}</span><button class="vclose" data-vwclose="1" aria-label="Close">×</button></div>
+    <div class="vimg">${S.photoTag(pic.file, pic.caption)}</div>
+    ${V.ids.length > 1 ? `<div class="vnav"><button class="btn" data-vwgo="-1" ${V.i ? '' : 'disabled'}>‹</button><span class="muted">${V.i + 1} / ${V.ids.length}</span><button class="btn" data-vwgo="1" ${V.i < V.ids.length - 1 ? '' : 'disabled'}>›</button></div>` : ''}</div>`;
+}
+S.openViewer = (ids, id) => { ui.viewer = { ids, i: Math.max(0, ids.indexOf(id)) }; render(); };
 function wirePage(){
   const P = ui.page, it = pageItem(); if (!it) return;
   const key = KEY_OF_KIND[P.kind], par = S.parentOf(P.kind, it.id), keep = () => { S.touch(key, it, true); };
   const done = () => { P.delArm = null; render(); };
   S.on('pclose', () => { settle(); closePage(); });
+  S.on('picopen', (id) => { const u = S.live('U').find((x) => (x.pictures || []).includes(id)); S.openViewer(u ? u.pictures : [id], id); });
   S.on('ptab', (k) => { settle(); P.tab = k; P.rep = null; done(); });
   S.on('mopen', () => { P.meta = true; P.statPick = false; ui.focus = 'mName'; done(); });
   S.on('mdone', () => { P.meta = false; P.fresh = false; done(); });
@@ -260,8 +296,29 @@ function wirePage(){
   S.field('mDesc', (v) => { it.description = v; keep(); });
   /* the summary's parts open their tab; a guide's section opens to read */
   S.on('sgo', (k) => { P.tab = k; done(); });
-  S.on('gsopen', (id) => { P.section = id; if (typeof scrollTo === 'function') scrollTo(0, 0); done(); });
-  S.on('gsback', () => { P.section = null; done(); });
+  S.on('gsopen', (id) => { P.section = id; P.sedit = false; if (typeof scrollTo === 'function') scrollTo(0, 0); done(); });
+  S.on('gsback', () => { P.section = null; P.sedit = false; done(); });
+  /* writing guides */
+  if (P.tab === 'guides') {
+    const gi = document.getElementById('gIn');
+    if (gi) { gi.oninput = () => { P.pending.gIn = gi.value; };
+      gi.onkeydown = (e) => { if (e.key !== 'Enter') return; if (e.preventDefault) e.preventDefault(); const t = String(P.pending.gIn || '').trim(); if (!t) return;
+        const g = S.add('G', { parent: par, title: t, order: S.nextOrder(guidesOf(par)) }, true); P.pending.gIn = ''; P.gedit = g.id; done(); }; }
+    S.on('gedit', (id) => { P.gedit = P.gedit === id ? null : id; done(); });
+    S.on('gdone', () => { P.gedit = null; done(); });
+    const g = P.gedit ? S.byId('G', P.gedit) : null;
+    if (g) { S.field('gTitle', (v) => { g.title = v; S.touch('G', g, true); });
+      const pin = document.getElementById('gPin'); if (pin) pin.onchange = () => { g.pinned = pin.value; S.touch('G', g, true); render(); };
+      S.wireLinks('guide:' + g.id, P);
+      S.on('gdel', (id) => S.twoTap(P, 'G:' + id, () => { for (const x of sectionsOf(id)) S.remove('H', x, true); S.remove('G', g, true); P.gedit = null; done(); })); }
+    S.on('hadd', (gid) => { const h = S.add('H', { guide: gid, title: '', text: '', order: S.nextOrder(sectionsOf(gid)) }, true); P.section = h.id; P.sedit = true; ui.focus = 'hTitle'; done(); });
+    const h = P.section ? S.byId('H', P.section) : null;
+    if (h) { S.on('hedit', () => { P.sedit = true; done(); });
+      S.on('hdone', () => { P.sedit = false; done(); });
+      S.field('hTitle', (v) => { h.title = v; S.touch('H', h, true); });
+      S.field('hText', (v) => { h.text = v; S.touch('H', h, true); });
+      S.on('hdel', (id) => S.twoTap(P, 'H:' + id, () => { S.remove('H', h, true); P.section = null; P.sedit = false; done(); })); }
+  }
   S.on('gsec', (n) => { const h = S.byId('H', P.section), sec = h && sectionsOf(h.guide).find((x) => String(x.order) === String(n)); if (sec) { P.section = sec.id; if (typeof scrollTo === 'function') scrollTo(0, 0); } done(); });
   S.field('mSecrets', (v) => { it.secrets = v; keep(); });
   S.field('mReadings', (v) => { it.readings = v; keep(); });
@@ -270,7 +327,7 @@ function wirePage(){
   S.on('mdel', () => S.twoTap(P, 'item', () => { const l = listOf(par); if (l) S.remove('L', l, true); S.remove(key, it, true); ui.page = null; render(); }));
   if (P.tab === 'check') { const l = listFor(P.kind, it); S.wireChecklist(l, P); }
   if (P.tab === 'budget') S.wireBudget(par, P);
-  if (P.tab === 'updates') S.wireUpdates(par, P);
+  if (P.tab === 'updates') { S.wireUpdates(par, P); S.wireLinks(par, P); }
   if (P.tab === 'data') S.wireData(it, P);
   /* what is half-typed counts, on a tab change and on Close */
   function settle(){ if (P.pending.stIn) S.addStep(listFor(P.kind, it), P); if (P.pending.knIn || P.pending.kaIn) S.addCost(par, P); if (P.pending.upIn) S.addUpdate(par, P); }
@@ -341,7 +398,7 @@ function render(){
   const sd = document.getElementById('syncDot');
   if (sd) sd.innerHTML = S.connected() && store.stale ? `<button class="chip sm on" data-reload="1" style="background:var(--bad);border-color:var(--bad)">Reload</button>` : S.connected() && store.dirty.length ? `<span class="syncdot">${store.dirty.length} waiting</span>` : '';
   const body = ui.page && ui.tab !== 'settings' ? screenPage() : (BODY[ui.tab] || screenToday)();
-  paint(document.getElementById('tabs'), `<div class="tab">${ui.about ? aboutSheet() : ''}${body}</div>`);
+  paint(document.getElementById('tabs'), `<div class="tab">${ui.about ? aboutSheet() : ''}${ui.viewer ? viewerHtml() : ''}${body}</div>`);
   if (ui.about) ui.about.fresh = false;
   wire();
   S.loadWanted();
@@ -391,6 +448,8 @@ function wire(){
     ui.tab = v; ui.io = null; render(); });
   on('reload', hardReload);
   on('about', () => { ui.about = { fresh:true }; render(); });
+  on('vwclose', () => { ui.viewer = null; render(); });
+  on('vwgo', (d) => { const V = ui.viewer; if (V) { V.i = Math.max(0, Math.min(V.ids.length - 1, V.i + +d)); render(); } });
   on('aboutclose', () => { ui.about = null; render(); });
   /* Today's rows: the item's checklist; a list's rows and a care tile: the item's page */
   on('topen', (v) => { const [kind, id] = v.split('|'); ui.tab = kind === 'request' ? 'requests' : kind === 'project' ? 'projects' : 'care'; store.ui.tab = ui.tab; S.save(); openPage(kind, id, 'check'); });
