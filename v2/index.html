@@ -338,7 +338,8 @@
   .srow{align-items:center} .srow .stx .when{font-size:12px;margin-right:4px} .chev{color:var(--muted);font-size:18px;line-height:1;flex:none}
   .irow{padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer} .irow:last-child{border-bottom:0}
   .irow .itop{display:flex;align-items:center;gap:10px} .irow .tn{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .irow .ibar{display:flex;align-items:center;gap:8px;margin:5px 0 0 21px} .irow .ibar .bbar{flex:1;margin:0} .irow .pn{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  /* a row's progress: a short bar at the end of the line (an empty slot when it has no step, so the bars line up) */
+  .irow .sbar{flex:0 0 44px;display:flex;align-items:center} .irow .sbar .bbar{flex:1;margin:0;height:5px}
   .irow .imoney{font-size:11.5px;color:var(--muted);margin:3px 0 0 21px}
   .subnav2{display:flex;gap:6px;margin:0 0 10px} .subnav2 .chip{flex:1;justify-content:center;padding:5px 8px}
   .bmbar .chip.arm{background:var(--bad);border-color:var(--bad);color:#fff;border-style:solid}
@@ -370,13 +371,13 @@
   <div id="tabs"></div>
 </div>
 <nav id="nav"></nav>
-<script src="backend.js?v=5"></script>
-<script src="js/util.js?v=5"></script>
-<script src="js/model.js?v=5"></script>
-<script src="js/store.js?v=5"></script>
-<script src="js/blocks.js?v=5"></script>
-<script src="js/guides.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="backend.js?v=6"></script>
+<script src="js/util.js?v=6"></script>
+<script src="js/model.js?v=6"></script>
+<script src="js/store.js?v=6"></script>
+<script src="js/blocks.js?v=6"></script>
+<script src="js/guides.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 <script>S2.BK = window.Slate2Backend; S2.boot();</script>
 </body>
 </html>

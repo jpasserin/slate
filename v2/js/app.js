@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 5;
+S.APP_VERSION = 6;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -83,8 +83,8 @@ function screenList(scope){
   const money = (r) => { const b = budget(costsOf(S.parentOf('project', r.id))), c = r.cur || Object.keys(b)[0] || 'EUR', x = b[c] || { total:0, paid:0, due:0 }, t = S.num(r.target);
     return !x.total && t == null ? '' : S.money(x.paid, c) + ' spent' + (t != null ? ' · ' + S.money(S.r2(t - x.total), c) + ' left' : x.due ? ' · ' + S.money(x.due, c) + ' to pay' : ''); };
   const row = ({ r, due, p }) => `<div class="irow" data-iopen="${D.kind}|${esc(r.id)}">
-      <div class="itop">${sdot(r.status)}<span class="tn">${esc(r.name || 'Untitled')}</span>${due ? `<span class="when ${S.dueClass(due)}">${esc(due < S.TODAY() ? S.dLabel(due) : dayName(due))}</span>` : ''}<span class="chev">›</span></div>
-      ${p.n ? `<div class="ibar">${S.progressBar(p)}<span class="pn">${p.d}/${p.n}</span></div>` : ''}${scope === 'projects' && money(r) ? `<div class="imoney">${esc(money(r))}</div>` : ''}</div>`;
+      <div class="itop">${sdot(r.status)}<span class="tn">${esc(r.name || 'Untitled')}</span>${due ? `<span class="when ${S.dueClass(due)}">${esc(due < S.TODAY() ? S.dLabel(due) : dayName(due))}</span>` : ''}<span class="sbar" title="${p.n ? p.d + '/' + p.n : ''}">${p.n ? S.progressBar(p) : ''}</span></div>
+      ${scope === 'projects' && money(r) ? `<div class="imoney">${esc(money(r))}</div>` : ''}</div>`;
   const nArch = all.filter((r) => r.status === 'Archived').length;
   return `
   <div class="subnav2">${[['current', 'Current'], ['archived', 'Archived']].map(([k, lab]) => `<button class="chip sm${L.sub===k?' on':''}" data-lsub="${k}">${lab}${k === 'archived' && nArch ? ' ' + nArch : ''}</button>`).join('')}</div>
