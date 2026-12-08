@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 14;
+S.APP_VERSION = 15;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -230,7 +230,7 @@ function summaryHtml(P, it, par, steps, pr, ups){
     ${P.kind === 'care' ? S.wifiHtml(it, P) : ''}
     ${P.kind === 'care' ? S.offPeakHtml(it) : ''}
     ${P.kind === 'care' ? (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
-      + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '') : ''}`;
+      + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button><button class="chip sm${P.copied === i ? ' on' : ''}" data-mcopy="${i}">${P.copied === i ? 'Copied' : 'Copy'}</button>` : ''}</span></div>`).join('')}` : '') : ''}`;
 }
 /* a care item's last check, on its summary: its values, out of range in red */
 function lastCheck(c){
@@ -332,6 +332,10 @@ function wirePage(){
   S.field('mReadings', (v) => { it.readings = v; keep(); });
   S.on('wqr', () => { P.qr = !P.qr; render(); });
   S.on('msec', (i) => { P.shown[i] = !P.shown[i]; render(); });
+  /* a secret to the clipboard without showing it; "Copied" for a moment */
+  S.on('mcopy', (i) => { const s = S.kvLines(it.secrets)[+i]; if (!s) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(s.v).catch(() => {});
+    P.copied = +i; render(); setTimeout(() => { if (P.copied === +i) { P.copied = null; render(); } }, 1500); });
   S.on('mdel', () => S.twoTap(P, 'item', () => { const l = listOf(par); if (l) S.remove('L', l, true); S.remove(key, it, true); ui.page = null; render(); }));
   if (P.tab === 'check') { const l = listFor(P.kind, it); S.wireChecklist(l, P); }
   if (P.tab === 'budget') S.wireBudget(par, P);
@@ -343,9 +347,17 @@ function wirePage(){
   function settle(){ if (P.pending.stIn) S.addStep(listFor(P.kind, it), P); if (P.pending.knIn || P.pending.kaIn) S.addCost(par, P); if (P.pending.upIn) S.addUpdate(par, P); }
 }
 
+/* Install on this phone: the browser's own prompt when it offers one (Android
+   Chrome), else where to find it (Safari: Share › Add to Home Screen). Hidden
+   once Slate runs from the home screen. */
+const standalone = () => (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) || (typeof navigator !== 'undefined' && navigator.standalone === true);
+let INSTALL_EVT = null;
+if (typeof window.addEventListener === 'function') window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); INSTALL_EVT = e; });
 function screenSettings(){
   const b = store.backend, st = S.syncState, io = ui.io;
   return `
+  ${standalone() ? '' : `<div class="card"><h2>This phone</h2><div class="hint">Slate opens like an app from the home screen, full screen and offline.</div>
+    <button class="btn primary" style="width:100%;margin-top:10px" data-install="1">Install on this phone</button>${ui.installHint ? `<div class="status ok">${esc(ui.installHint)}</div>` : ''}</div>`}
   <div class="card"><h2>Spreadsheet</h2>
     <div class="hint">Slate 2 has a sheet and script of its own: Slate 1 keeps working as it is.</div>
     <div class="field"><label>Script url</label><input id="bkUrl" value="${esc(b.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></div>
@@ -495,6 +507,9 @@ function wire(){
     catch (e) { ui.io = { msg:e.message, bad:true }; }
     render(); };
   on('import', () => { if (fi) fi.click(); });
+  on('install', async () => {
+    if (INSTALL_EVT) { const e = INSTALL_EVT; INSTALL_EVT = null; e.prompt(); try { await e.userChoice; } catch (x) {} render(); return; }
+    ui.installHint = /iphone|ipad/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '') ? 'In Safari: Share › Add to Home Screen.' : 'Browser menu (⋮) › Install app, or Add to Home Screen.'; render(); });
 }
 
 S.boot = function(){
