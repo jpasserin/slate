@@ -42,8 +42,15 @@ const periodOf = (pts, i) => { const t = S.dOf(pts[i].date).getTime(), t0 = i ? 
   return new Date(t - Math.min(45 * 864e5, (t - t0) / 2)); };
 const monthText = (d, year) => MON[d.getMonth()] + (year ? ' ' + d.getFullYear() : '');
 const isMoney = (u) => /^(€|\$|eur|usd)$/i.test(u || '');
-/* A total's bars, one a period (the last 12), its value on top; over the limit in red, the limit dashed. */
-function barChart(all, d){
+/* The off-peak share (a % reading named so: "Off-peak share | % |") is not a
+   chart of its own: it is the bottom of the bars of the total it splits (the
+   first total that is not money, the consumption). */
+const shareOf = (defs) => defs.find((x) => !x.total && !x.meter && /%/.test(x.unit) && isOffPeak(x.name));
+const splitOf = (defs) => shareOf(defs) && defs.find((x) => x.total && !isMoney(x.unit));
+const sharesOn = (c, defs) => { const sh = shareOf(defs), o = {}; if (sh) series(c.id, sh).forEach((p) => { o[p.date] = Math.max(0, Math.min(100, p.v)); }); return o; };
+/* A total's bars, one a period (the last 12), its value on top; over the limit in red, the limit dashed;
+   split, its off-peak part at the bottom in green. */
+function barChart(all, d, shares){
   const pts = all.slice(-12), off = all.length - pts.length, W = 320, H = 150, L = 8, R = 8, T = 16, B = 18;
   const top = Math.max(...pts.map((p) => p.v), d.hi != null ? d.hi : 0) * 1.08 || 1;
   const slot = (W - L - R) / Math.max(pts.length, 6), bw = Math.min(26, slot * .62), y = (v) => T + (H - T - B) * (1 - v / top);
@@ -51,7 +58,8 @@ function barChart(all, d){
   return `<svg class="bigchart bars" viewBox="0 0 ${W} ${H}">
     <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>
     ${pts.map((p, i) => { const x = L + slot * i + (slot - bw) / 2, over = inRange(d, p.v) === false;
-      return `<rect x="${x}" y="${y(p.v)}" width="${bw}" height="${H - B - y(p.v)}" rx="4" fill="${over ? 'var(--bad)' : 'var(--accent2)'}"/>
+      const hc = shares && shares[p.date] != null ? p.v * shares[p.date] / 100 : null;
+      return `<rect x="${x}" y="${y(p.v)}" width="${bw}" height="${H - B - y(p.v)}" rx="4" fill="${over ? 'var(--bad)' : 'var(--accent2)'}"/>${hc ? `<rect class="hc" x="${x}" y="${y(hc)}" width="${bw}" height="${H - B - y(hc)}" rx="2" fill="var(--good)"/>` : ''}
       <text x="${x + bw / 2}" y="${y(p.v) - 4}" text-anchor="middle">${esc(nf(p.v))}</text>
       <text x="${x + bw / 2}" y="${H - 5}" text-anchor="middle">${esc(monthText(periodOf(all, off + i)))}</text>`; }).join('')}
     ${d.hi != null ? `<line x1="${L}" x2="${W - R}" y1="${y(d.hi)}" y2="${y(d.hi)}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W - R}" y="${y(d.hi) - 4}" text-anchor="end" class="u">${esc(fmtV(d.hi) + ' ' + d.unit)}</text>` : ''}
@@ -68,8 +76,10 @@ function totalCard(c, d, defs){
   const paid = money ? S.num(lv[money.name.toLowerCase()]) : null;
   const bits = [prev ? (last.v >= prev.v ? '+' : '−') + u(Math.abs(last.v - prev.v)) + ' on ' + per(s.length - 2) : '', year.length > 1 ? u(sum) + ' in ' + year.length + ' periods' : '',
     paid != null && last.v ? fmtV(Math.round(paid / last.v * 1000) / 1000) + ' ' + money.unit + '/' + d.unit : '', ok === false ? 'over ' + u(d.hi) : ''].filter(Boolean);
+  const shares = splitOf(defs) === d ? sharesOn(c, defs) : null, sh = shares && shares[last.date];
+  const legend = shares && Object.keys(shares).length ? `<div class="tleg"><span><i class="hc"></i>Off-peak${sh != null ? ' ' + fmtV(sh) + ' % · ' + esc(u(last.v * sh / 100)) : ''}</span><span><i></i>Peak${sh != null ? ' ' + esc(u(last.v * (100 - sh) / 100)) : ''}</span></div>` : '';
   return `<div class="cbig"><div class="rd"><span class="k">${esc(d.name)} · ${esc(per(s.length - 1))}</span><span class="v ${ok === false ? 'bad' : ''}">${esc(u(last.v))}</span></div>
-    ${bits.length ? `<div class="tsub">${esc(bits.join(' · '))}</div>` : ''}${barChart(s, d)}</div>`;
+    ${bits.length ? `<div class="tsub">${esc(bits.join(' · '))}</div>` : ''}${barChart(s, d, shares)}${legend}</div>`;
 }
 
 /* ---------------------------------------------------------- off-peak --
@@ -132,12 +142,17 @@ function bigChart(pts, d, unit){
 }
 
 /* Data: + New check; a chip per reading picks the chart; every reading's last
-   value (a tap picks its chart); then every check, newest first. */
+   value (a tap picks its chart); then every check, newest first. A chip is
+   left out for a reading never recorded (when others are) and for the
+   off-peak share (it is in the consumption's bars). An item of bills only
+   (every chart a total) shows its charts alone. */
 function dataHtml(c, P){
-  const defs = readDefs(c.readings), logs = checksOf(c.id);
-  const withData = defs.filter((d) => series(c.id, d).length);
-  const d = defs.find((x) => S.same(x.name, P.chart || '')) || withData[0] || defs[0];
-  const pick = defs.length ? `<div class="cpick">${defs.map((x) => `<button class="chip sm${d === x ? ' on' : ''}${series(c.id, x).length ? '' : ' none'}" data-rchart="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>` : '';
+  const defs = readDefs(c.readings), logs = checksOf(c.id), share = splitOf(defs) ? shareOf(defs) : null;
+  const withData = defs.filter((d) => d !== share && series(c.id, d).length);
+  const shown = defs.filter((x) => x !== share && (!withData.length || withData.includes(x)));
+  const d = shown.find((x) => S.same(x.name, P.chart || '')) || withData[0] || shown[0];
+  const bills = shown.length && shown.every((x) => x.total);
+  const pick = shown.length > 1 ? `<div class="cpick">${shown.map((x) => `<button class="chip sm${d === x ? ' on' : ''}${series(c.id, x).length ? '' : ' none'}" data-rchart="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>` : '';
   let main = '';
   if (d) { const s = series(c.id, d), last = s[s.length - 1];
     if (d.total) main = totalCard(c, d, defs);
@@ -152,11 +167,11 @@ function dataHtml(c, P){
   return `
     <button class="btn primary newcheck" data-rnew="1">+ New check</button>
     ${pick}${main}
-    ${defs.length ? `<div class="sec">Last values</div>${latest}` : '<div class="hint">✏️ to say what this item measures (Readings).</div>'}
+    ${bills ? '' : `${defs.length ? `<div class="sec">Last values</div>${latest}` : '<div class="hint">✏️ to say what this item measures (Readings).</div>'}
     <div class="sec">History</div>
     ${logs.slice(0, 40).map((l) => `<div class="upd"><span class="when">${esc(S.dLabel(l.date))}</span><div class="info">${S.kvLines(l.values).map(({ k, v }) => { const x = defs.find((y) => S.same(y.name, k)), ok = x ? inRange(x, S.num(v)) : null;
       return `<span class="lv ${ok === false ? 'bad' : ''}">${esc(k)} <b>${esc(v)}</b>${x && x.unit ? ' ' + esc(x.unit) : ''}</span>`; }).join(' ')}${l.note ? `<div>${esc(l.note)}</div>` : ''}</div>${S.xBtn('rx', l.id, P.delArm === 'R:' + l.id)}</div>`).join('')
-      || '<div class="empty">Nothing recorded yet.</div>'}`;
+      || '<div class="empty">Nothing recorded yet.</div>'}`}`;
 }
 /* New check: one field per reading, the day (today) and a note. */
 function checkSheet(c, P){
