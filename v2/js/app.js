@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 11;
+S.APP_VERSION = 12;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -216,7 +216,7 @@ function summaryHtml(P, it, par, steps, pr, ups){
   const cur = it.cur || Object.keys(b)[0] || 'EUR', x = b[cur] || { total:0, paid:0, due:0 };
   /* the budget's bar: what is paid, of the target (a project with one), else of all the lines */
   const of = t != null ? t : x.total, bpct = of > 0 ? Math.min(100, Math.round(x.paid * 100 / of)) : 0;
-  const kv = S.kvLines(it.info), sec = S.kvLines(it.secrets), last = ups[0];
+  const kv = S.kvLines(it.info).filter(({ k }) => !(k && S.isOffPeak(k) && P.kind === 'care')), sec = S.kvLines(it.secrets), last = ups[0];
   const part = (k, title, inner) => `<div class="sumpart" data-sgo="${k}"><div class="sec"><span>${title}</span><span class="chev">›</span></div>${inner}</div>`;
   const cover = P.kind === 'project' ? S.coverOf(par) : null;
   return `
@@ -228,6 +228,7 @@ function summaryHtml(P, it, par, steps, pr, ups){
     ${last ? part('updates', 'Last update', `<div class="next"><span class="when">${esc(S.dLabel(last.date))}</span> ${esc(last.text.length > 220 ? last.text.slice(0, 220) + '…' : last.text)}</div>`) : ''}
     ${P.kind === 'care' ? lastCheck(it) : ''}
     ${P.kind === 'care' ? S.wifiHtml(it, P) : ''}
+    ${P.kind === 'care' ? S.offPeakHtml(it) : ''}
     ${P.kind === 'care' ? (kv.length ? `<div class="sec">Details</div>${kv.map(({ k, v }) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v">${esc(v)}</span></div>`).join('')}` : '')
       + (sec.length ? `<div class="sec">Secrets</div>${sec.map(({ k, v }, i) => `<div class="kv">${k ? `<span class="k">${esc(k)}</span>` : ''}<span class="v sv">${P.shown[i] ? esc(v) || '—' : v ? '••••••' : '—'}${v ? `<button class="chip sm" data-msec="${i}">${P.shown[i] ? 'Hide' : 'Show'}</button>` : ''}</span></div>`).join('')}` : '') : ''}`;
 }
