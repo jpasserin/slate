@@ -152,7 +152,8 @@ function dataHtml(c, P){
   const shown = defs.filter((x) => x !== share && (!withData.length || withData.includes(x)));
   const d = shown.find((x) => S.same(x.name, P.chart || '')) || withData[0] || shown[0];
   const bills = shown.length && shown.every((x) => x.total);
-  const pick = shown.length > 1 ? `<div class="cpick">${shown.map((x) => `<button class="chip sm${d === x ? ' on' : ''}${series(c.id, x).length ? '' : ' none'}" data-rchart="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>` : '';
+  const add = '<button class="cadd" data-rnew="1" aria-label="New check">+</button>';
+  const pick = `<div class="cpick">${shown.length > 1 ? shown.map((x) => `<button class="chip sm${d === x ? ' on' : ''}${series(c.id, x).length ? '' : ' none'}" data-rchart="${esc(x.name)}">${esc(x.name)}</button>`).join('') : ''}${add}</div>`;
   let main = '';
   if (d) { const s = series(c.id, d), last = s[s.length - 1];
     if (d.total) main = totalCard(c, d, defs);
@@ -165,7 +166,6 @@ function dataHtml(c, P){
   const latest = defs.map((x) => { const s = series(c.id, x), last = s[s.length - 1], ok = last && !x.meter ? inRange(x, last.v) : null;
     return `<div class="rd tap${d === x ? ' sel' : ''}" data-rchart="${esc(x.name)}"><span class="k">${esc(x.name)}</span><span class="v ${ok === false ? 'bad' : ok ? 'good' : ''}">${last ? esc(fmtV(last.v) + ' ' + x.unit) : '—'}</span><span class="when">${last ? esc(S.dLabel(last.date)) : ''}</span></div>`; }).join('');
   return `
-    <button class="btn primary newcheck" data-rnew="1">+ New check</button>
     ${pick}${main}
     ${bills ? '' : `${defs.length ? `<div class="sec">Last values</div>${latest}` : '<div class="hint">✏️ to say what this item measures (Readings).</div>'}
     <div class="sec">History</div>
