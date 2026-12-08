@@ -1,7 +1,8 @@
 /**
- * Code.gs — the spreadsheet backend for Slate.
+ * Code.gs — the spreadsheet backend for Slate 2 (a sheet of its own: Slate 1
+ * keeps its own sheet and script).
  *
- * DEPLOY: Apps Script > paste Code.local.gs (made by `node make-local.js`,
+ * DEPLOY: Apps Script > paste Code.local.gs (made by `node v2/make-local.js`,
  * it carries the real token and sheet id) > Deploy > New deployment > Web app
  * > execute as ME > access ANYONE. Paste the /exec url and the token into the
  * app under Settings > Spreadsheet, press Test.
@@ -32,9 +33,15 @@
  * seen is kept in the Config tab (row "app"); a phone older than that is
  * refused, and told to reload, so an out-of-date copy never writes.
  *
- * PHOTOS (v3). The guides show photos kept in a Drive folder of yours:
- * the one PHOTO_FOLDER_ID names (v4), else "Slate photos", made the first
- * time it is asked for. The app asks for
+ * PHOTOS. Pictures are kept in a Drive folder of yours: the one
+ * PHOTO_FOLDER_ID names, else "Slate photos", made the first time it is
+ * asked for. A picture is named "Folder/file.jpg" (one sub-folder, e.g. one
+ * per project) or just "file.jpg". `photo` hands one over; `addPhoto` keeps
+ * one sent from a phone (a new name if it is taken).
+ *
+ * DRIVE LINKS. `resolve` turns a path in your Drive ("Maison/Factures/Lit.pdf",
+ * from My Drive) into that file's Drive address, name and type. Only the
+ * address is handed back, never the file: opening it needs you signed in. The app asks for
  * one by its file name, behind the same token; nothing in that folder is
  * ever shared. Only names of letters, digits, - _ . and spaces are read.
  *
@@ -43,7 +50,7 @@
  * the app did not send is kept. Adding a field never requires a redeploy.
  */
 
-var BACKEND_VERSION = 4;
+var BACKEND_VERSION = 1;
 
 /* ── configure ─────────────────────────────────────────────────────────── */
 var SHEET_ID = 'PUT_YOUR_SPREADSHEET_ID_HERE';
@@ -80,6 +87,8 @@ function handle(e, body) {
     if (action === 'pull') return json({ ok: true, backend: BACKEND_VERSION, tabs: pull() });
     if (action === 'sync') return json(Object.assign({ ok: true, backend: BACKEND_VERSION }, sync(body)));
     if (action === 'photo') return json(Object.assign({ ok: true, backend: BACKEND_VERSION }, photo((body && body.name) || p.name)));
+    if (action === 'addPhoto') return json(Object.assign({ ok: true, backend: BACKEND_VERSION }, addPhoto(body || {})));
+    if (action === 'resolve') return json(Object.assign({ ok: true, backend: BACKEND_VERSION }, resolve((body && body.path) || p.path)));
     return json({ ok: false, error: 'unknown action: ' + action });
   } catch (err) {
     return json({ ok: false, error: String(err && err.message || err) });
@@ -92,14 +101,54 @@ function photoFolder() {
   var it = DriveApp.getFoldersByName(PHOTO_FOLDER);
   return it.hasNext() ? it.next() : DriveApp.createFolder(PHOTO_FOLDER);
 }
-/* One photo of the folder, by its name: its type and its bytes, base64. */
+/* A picture's name: "file.jpg" or "Folder/file.jpg" - letters, digits,
+   - _ . and spaces in each part, no part starting with a dot. */
+var PART = /^(?!\.)[\w .()'-]{1,120}$/;
+function splitName(name) {
+  var parts = String(name || '').split('/');
+  if (parts.length > 2 || !parts.every(function (x) { return PART.test(x); })) throw new Error('bad photo name');
+  return parts.length === 2 ? { folder: parts[0], file: parts[1] } : { folder: '', file: parts[0] };
+}
+function subFolder(name, make) {
+  if (!name) return photoFolder();
+  var it = photoFolder().getFoldersByName(name);
+  if (it.hasNext()) return it.next();
+  if (!make) throw new Error('no folder "' + name + '" in the photo folder on Drive');
+  return photoFolder().createFolder(name);
+}
+/* One picture, by its name: its type and its bytes, base64. */
 function photo(name) {
-  name = String(name || '');
-  if (!/^[\w .-]{1,120}$/.test(name) || /^\.|\.\./.test(name)) throw new Error('bad photo name');
-  var it = photoFolder().getFilesByName(name);
+  var n = splitName(name);
+  var it = subFolder(n.folder, false).getFilesByName(n.file);
   if (!it.hasNext()) throw new Error('not in the photo folder on Drive');
   var b = it.next().getBlob();
-  return { name: name, type: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  return { name: String(name), type: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+}
+/* A picture sent from a phone: { folder, name, type, data (base64) }. Kept in
+   that sub-folder (made if need be) under a name not yet taken there. */
+function addPhoto(o) {
+  var n = splitName((o.folder ? o.folder + '/' : '') + o.name);
+  if (!/^image\//.test(String(o.type || ''))) throw new Error('not a picture');
+  var f = subFolder(n.folder, true), file = n.file, dot = file.lastIndexOf('.'), stem = dot > 0 ? file.slice(0, dot) : file, ext = dot > 0 ? file.slice(dot) : '';
+  for (var k = 2; f.getFilesByName(file).hasNext(); k++) file = stem + ' ' + k + ext;
+  var blob = Utilities.newBlob(Utilities.base64Decode(String(o.data || '')), o.type, file);
+  var made = f.createFile(blob);
+  return { file: (n.folder ? n.folder + '/' : '') + file, id: made.getId() };
+}
+/* A path in My Drive ("Maison/Factures/Lit.pdf") to that file's address. */
+function resolve(path) {
+  var parts = String(path || '').split('/').map(function (x) { return x.trim(); }).filter(String);
+  if (!parts.length) throw new Error('no path');
+  var dir = DriveApp.getRootFolder();
+  for (var i = 0; i < parts.length - 1; i++) {
+    var d = dir.getFoldersByName(parts[i]);
+    if (!d.hasNext()) throw new Error('no folder "' + parts.slice(0, i + 1).join('/') + '" in your Drive');
+    dir = d.next();
+  }
+  var it = dir.getFilesByName(parts[parts.length - 1]);
+  if (!it.hasNext()) throw new Error('no file "' + parts.join('/') + '" in your Drive');
+  var f = it.next();
+  return { id: f.getId(), name: f.getName(), type: f.getMimeType(), url: f.getUrl() };
 }
 
 function json(o) {

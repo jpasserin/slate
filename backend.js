@@ -1,5 +1,5 @@
 /**
- * backend.js — the only file in Slate that touches the network.
+ * backend.js — the only file in Slate 2 that talks to the script.
  *
  * It talks to ONE url: the Apps Script /exec you paste in under Settings >
  * Data > Spreadsheet. No analytics, no CDN, nothing else. The script runs as
@@ -9,7 +9,7 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.SlateBackend = factory();
+  else root.Slate2Backend = factory();
 }(typeof self !== 'undefined' ? self : globalThis, function () {
 
   /* Apps Script answers a cross-origin POST only for simple content types, so
@@ -58,8 +58,12 @@
   /* app: this copy's version - one older than the newest seen is refused */
   const sync = (cfg, tabs, app) => call(cfg, 'sync', { tabs, app });
 
-  /* one photo of the Drive folder "Slate photos": { name, type, data (base64) } */
+  /* one picture of the photo folder ("Folder/file.jpg"): { name, type, data (base64) } */
   const photo = (cfg, name) => call(cfg, 'photo', { name });
+  /* a picture from this phone into the photo folder: { file, id } */
+  const addPhoto = (cfg, folder, name, type, data) => call(cfg, 'addPhoto', { folder, name, type, data });
+  /* a path in your Drive to the file's address: { id, name, type, url } */
+  const resolve = (cfg, path) => call(cfg, 'resolve', { path });
 
-  return { call, ping, pull, sync, photo };
+  return { call, ping, pull, sync, photo, addPhoto, resolve };
 }));

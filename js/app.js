@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 15;
+S.APP_VERSION = 16;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -359,7 +359,7 @@ function screenSettings(){
   ${standalone() ? '' : `<div class="card"><h2>This phone</h2><div class="hint">Slate opens like an app from the home screen, full screen and offline.</div>
     <button class="btn primary" style="width:100%;margin-top:10px" data-install="1">Install on this phone</button>${ui.installHint ? `<div class="status ok">${esc(ui.installHint)}</div>` : ''}</div>`}
   <div class="card"><h2>Spreadsheet</h2>
-    <div class="hint">Slate 2 has a sheet and script of its own: Slate 1 keeps working as it is.</div>
+    <div class="hint">Slate 2 has a sheet and script of its own. Slate 1 is still at /slate/v1/, with its own.</div>
     <div class="field"><label>Script url</label><input id="bkUrl" value="${esc(b.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></div>
     <div class="field"><label>Token</label><input id="bkTok" value="${esc(b.token)}" type="password" autocapitalize="off"></div>
     <div class="btnrow"><button class="btn" data-bktest="1">Test</button><button class="btn primary" data-bksync="1" ${S.connected()?'':'disabled'}>Sync</button></div>
