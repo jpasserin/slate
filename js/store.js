@@ -29,6 +29,16 @@ function add(k, rec, quiet){ const t = S.BY_KEY[k]; const r = S.blank(t, rec); i
 /* a deletion keeps the row, Deleted filled, so a phone that still has it cannot bring it back */
 function remove(k, rec, quiet){ rec.deleted = S.NOW(); touch(k, rec, quiet); }
 
+/* A guide belongs to a project or a care item. One with no parent is Slate 1's
+   pool guide (its own "Guides" tab: sections, keyed by Item) taken in while a
+   phone was connected to Slate 1's sheet: removed, and the removal synced. */
+function dropStrays(){
+  let n = 0;
+  for (const g of live('G')) if (!g.parent) { g.deleted = g.updated = S.NOW(); markDirty('G:' + g.id); n++; }
+  if (n) { save(); syncSoon(); }
+  return n;
+}
+
 /* ------------------------------------------------------------------ sync */
 const connected = () => !!(store.backend.url && store.backend.token);
 let timer = null, syncing = null, again = false;
@@ -53,6 +63,7 @@ async function syncNow(quiet){
       /* what went up and was taken is no longer waiting - unless it changed again since */
       store.dirty = store.dirty.filter((k) => !(k in sent) || conflicted.has(k) || (byId(k[0], k.slice(2)) || {}).updated !== sent[k]);
       for (const t of S.TABLES) absorb(t, j.tabs || [], conflicted, new Set(keys));
+      dropStrays();
       Object.assign(store, { backendVersion:j.backend, syncedAt:S.NOW(), stale:false }); save();
       Object.assign(state, { msg:'Synced ' + new Date().toTimeString().slice(0, 5) + (keys.length ? ' · ' + (keys.length - conflicted.size) + ' sent' : '')
         + (conflicted.size ? ' · ' + conflicted.size + ' merged with another phone' : ''), bad:false });
@@ -152,6 +163,6 @@ function importData(text){
   return counts;
 }
 
-Object.assign(S, { store, save, all, live, byId, markDirty, touch, add, remove, connected, syncSoon, syncNow, syncState:state,
+Object.assign(S, { store, save, all, live, byId, markDirty, dropStrays, touch, add, remove, connected, syncSoon, syncNow, syncState:state,
   mergeRec, exportData, importData });
 })(window.S2 = window.S2 || {});

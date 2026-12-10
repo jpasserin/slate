@@ -8,7 +8,7 @@
    the blocks (Checklist, Budget, Updates, Info). */
 (function (S) {
 const { esc, store } = S;
-S.APP_VERSION = 16;
+S.APP_VERSION = 17;
 const ui = S.ui = { tab: ['today', 'requests', 'projects', 'care'].includes(store.ui.tab) ? store.ui.tab : 'today', page:null, io:null, focus:null };
 
 /* ------------------------------------------------------------ relations */
@@ -513,6 +513,7 @@ function wire(){
 }
 
 S.boot = function(){
+  S.dropStrays();
   render();
   if (S.connected()) S.syncNow(true);
   if (typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.connected()) S.syncNow(true); });

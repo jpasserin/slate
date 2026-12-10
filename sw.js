@@ -1,7 +1,7 @@
 /* sw.js — Slate 2's own worker (scope /slate/, its home since it took Slate 1's place): cache-first, so the installed app opens without the network.
    CACHE is bumped by deploy.js on every ship; a stale worker would keep
    serving the old app otherwise. */
-const CACHE = 'slate2-v16';
+const CACHE = 'slate2-v17';
 const FILES = ['./', './index.html', './backend.js', './js/util.js', './js/model.js', './js/store.js', './js/blocks.js', './js/guides.js', './js/readings.js', './js/plan.js', './js/app.js', './floor.html', './manifest.webmanifest',
   './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
